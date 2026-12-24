@@ -54,31 +54,56 @@ export function makeStage(canvas, lite) {
     l.position.set(0, 0.002, z); l.receiveShadow = true; scene.add(l);
   }
 
-  // 客席（暗い人影）
-  const rows = lite ? 4 : 6, per = lite ? 24 : 34, N = rows * per;
-  const bodyG = new THREE.CapsuleGeometry(0.24, 0.34, 3, 7), headG = new THREE.SphereGeometry(0.14, 8, 6);
-  const crowdMat = () => Mat({ roughness: 1, color: 0xffffff });
-  const bodies = new THREE.InstancedMesh(bodyG, crowdMat(), N), heads = new THREE.InstancedMesh(headG, crowdMat(), N);
-  const seats = [], col = new THREE.Color();
-  for (let r = 0; r < rows; r++) for (let i = 0; i < per; i++) {
-    const a = -Math.PI * (0.02 + 0.96 * (i + (r % 2) * 0.5) / per), d = 6.1 + r * 0.95;
-    seats.push({ x: Math.cos(a) * d + (Math.random() - 0.5) * 0.15, y: -0.25 + r * 0.42, z: Math.sin(a) * d, ph: Math.random() * 6.3, h: Math.random() });
-    const k = seats.length - 1;
-    bodies.setColorAt(k, col.setHSL(Math.random() * 0.12 + (Math.random() < 0.3 ? 0.55 : 0), 0.35, 0.2 + Math.random() * 0.14));
-    heads.setColorAt(k, col.setHSL(0.06, 0.4, 0.34));
+  // 客席：人体データから描き起こした12人×4姿勢の一覧画像を、席ごとに貼り分ける
+  // 姿勢 0 見守る / 1 身を乗り出す / 2・3 立って拍手や万歳
+  const rows = 7, seats = [];
+  for (let r = 0; r < rows; r++) {
+    const d = 5.9 + r * 0.85, gap = 0.74 + r * 0.02, half = Math.min(Math.PI * 0.62, 1.95), n = Math.floor(half * 2 * d / gap);
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 - half + (i + (r % 2) * 0.5) * (half * 2 / n), k = Math.random();
+      if (k < 0.04 && r > 2) continue; // 空席
+      seats.push({ x: Math.cos(a) * d + (Math.random() - 0.5) * 0.12, y: -0.42 + r * 0.4, z: Math.sin(a) * d + 0.6, who: Math.floor(Math.random() * 12), flip: Math.random() < 0.5 ? -1 : 1,
+        size: 0.96 + Math.random() * 0.1, ph: Math.random(), keen: Math.random(), rate: 3.6 + Math.random() * 2.2, dim: 0.62 * (1 - r * 0.085) * (0.85 + Math.random() * 0.3), cell: -1, row: r });
+    }
   }
-  bodies.frustumCulled = heads.frustumCulled = false;
-  scene.add(bodies, heads);
-  let last = -1;
-  function crowd(t, hype) { // 盛り上がると跳ねる。静かな時は動かさない
-    if (hype < 0.01 && last === 0) return;
-    last = hype < 0.01 ? 0 : hype;
+  seats.sort((p, q) => q.row - p.row);
+  const N = seats.length, quad = new THREE.PlaneGeometry(1.107, 1.66); quad.translate(0, 0.83, 0);
+  const cell = new THREE.InstancedBufferAttribute(new Float32Array(N * 2), 2); quad.setAttribute('cell', cell);
+  const crowdTex = new THREE.Texture(); crowdTex.colorSpace = THREE.SRGBColorSpace;
+  const people = new THREE.InstancedMesh(quad, new THREE.MeshBasicMaterial({ map: crowdTex, alphaTest: 0.5, side: THREE.DoubleSide }), N);
+  people.material.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute vec2 cell;\n' + sh.vertexShader.replace('#include <uv_vertex>',
+      'vMapUv = (cell + vec2(uv.x * 0.992 + 0.004, uv.y * 0.99 + 0.006)) / vec2(12.0, 4.0);');
+  };
+  people.frustumCulled = false; scene.add(people);
+  const tint = new THREE.Color(), E = new THREE.Euler();
+  seats.forEach((s, i) => people.setColorAt(i, tint.setRGB(s.dim, s.dim * 0.96, s.dim * 0.92)));
+  const loadCrowd = (url) => new Promise((ok) => {
+    const im = new Image(); im.onload = () => { crowdTex.image = im; crowdTex.needsUpdate = true; ok(); }; im.onerror = ok; im.src = url;
+  });
+  function place(i, s, lift) {
+    E.set(0, Math.atan2(-s.x, 1.6 - s.z), 0); Q.setFromEuler(E); S.set(s.size * s.flip, s.size, s.size);
+    people.setMatrixAt(i, M.compose(new THREE.Vector3(s.x, s.y + lift, s.z), Q, S)); s.lift = lift;
+  }
+  seats.forEach((s, i) => place(i, s, 0));
+  // mood: calm（ざわざわ）/ hush（息をのむ）/ lean（身を乗り出す）/ cheer（立って喜ぶ）/ polite（座って沸く）。since はその気分になってからの秒数
+  function crowd(t, mood, since) {
+    let moved = false, turned = false;
     seats.forEach((s, i) => {
-      const y = s.y + last * (0.1 + 0.32 * s.h) * Math.abs(Math.sin(t * (6 + s.h * 3) + s.ph));
-      bodies.setMatrixAt(i, M.makeTranslation(s.x, y, s.z));
-      heads.setMatrixAt(i, M.makeTranslation(s.x, y + 0.52, s.z));
+      let k = 0, lift = 0;
+      const late = since - s.ph * 0.4; // 人によって少し遅れて動く
+      if (mood === 'calm') k = s.keen > 0.9 && Math.sin(t * 0.6 + s.ph * 40) > 0.3 ? 1 : 0;
+      else if (mood === 'lean') k = late > 0 && s.keen > 0.2 ? 1 : 0;
+      else if (mood === 'cheer' || mood === 'polite') {
+        const up = mood === 'cheer' ? s.keen > 0.12 : s.keen > 0.72, stay = 3.2 + s.ph * 3;
+        if (late > 0 && up && late < stay) { const c = (t * s.rate + s.ph) % 1; k = c < 0.5 ? 2 : 3; if (mood === 'cheer' && s.keen > 0.45) lift = 0.13 * Math.abs(Math.sin(Math.PI * (t * s.rate * 0.5 + s.ph))); }
+        else k = late > 0 && late < stay + 2 ? 1 : 0;
+      }
+      if (k !== s.cell) { s.cell = k; cell.setXY(i, s.who, 3 - k); turned = true; }
+      if (lift !== s.lift) { place(i, s, lift); moved = true; }
     });
-    bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = true;
+    if (turned) cell.needsUpdate = true;
+    if (moved) people.instanceMatrix.needsUpdate = true;
   }
 
   // 四隅の房
@@ -135,5 +160,5 @@ export function makeStage(canvas, lite) {
     if (acc / cnt > 0.021 && ratio > 0.8) { ratio = Math.max(0.8, ratio - 0.25); resize(); }
     acc = cnt = 0;
   }
-  return { renderer, scene, camera, crowd, burst, particles, ring, watch };
+  return { renderer, scene, camera, loadCrowd, crowd, burst, particles, ring, watch };
 }

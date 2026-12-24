@@ -25,7 +25,9 @@ npm test
 | `js/main.js` | 進行、指とキー、カメラ、結果画面 |
 | `js/rikishi.js` | 力士の体と姿勢 |
 | `js/stage.js` | 土俵、照明、客席、砂 |
-| `js/audio.js` | 音（すべてその場で合成） |
+| `js/audio.js`、`sounds/` | 音の再生と、音のファイル |
+| `img/crowd.webp` | 観客12人×4姿勢の一覧画像 |
+| `tools/` | 観客と音を作り直す道具（遊ぶだけなら不要） |
 | `js/i18n.js` | 20言語の文言 |
 
 組み立て作業は不要で、`main` に置いたものがそのまま公開される。
@@ -33,4 +35,6 @@ npm test
 ## 同梱しているもの
 
 - three.js 0.187.0（MIT）。使う部品だけを esbuild でまとめたもの
+- 観客：MakeHuman の人体データ（CC0）から描き起こしたもの
+- 音：npm の game-sound-effects 0.2.5 に入っている録音（CC0）を重ねたもの。拍子木だけは計算で作成
 - Yuji Boku（SIL OFL 1.1）。題名と結果に使う文字だけを抜き出したもの。日本語の `title` `aun` `good` `beaten` `froze` `matta` に新しい文字を足す時は、作り直しが必要

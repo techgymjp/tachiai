@@ -51,15 +51,29 @@ export const CFG = {
     goodSand: 130,
   },
 
+  // ---- 丸を押した時の手応え ----
+  press: {
+    slam: 48,            // 拳が土俵へ下りる速さ（大きいほど速い）
+    lift: 0.40,          // 押す前に拳を構えておく高さ
+    sand: 34,            // 拳のまわりに散る砂の数
+    shake: 0.035,        // 片手をついた時の揺れ
+    shakeBoth: 0.06,     // 両手がそろった時の揺れ
+    vibrate: 28,         // 振動の長さ（ミリ秒。対応端末のみ、0で切る）
+    vibrateBoth: 55,
+    vibrateLift: 12,     // 離した時
+  },
+
   // ---- 音 ----
   sound: {
     master: 0.9,
-    crowd: 0.34,         // 仕切り前のざわめき
+    crowd: 0.75,         // 仕切り前のざわめき
     hushOneHand: 0.35,   // 片手をついた時に残るざわめきの割合
     hushTime: 0.7,       // 両手をついてから無音になるまで
-    breath: 0.5,
+    breath: 0.8,
+    press: 1.0,          // 拳をつく音
     impact: 1.0,
-    cheer: 0.8,
+    cheer: 1.0,          // 歓声とどよめき
+    ki: 0.6,             // 拍子木
   },
 
   // ---- パソコン用のキー（KeyboardEvent.code）----

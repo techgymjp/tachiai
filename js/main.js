@@ -44,7 +44,7 @@ const snd = new Sound(CFG.sound);
 
 // ---------- 進行 ----------
 // mode: title / ready / set（両手をついた）/ matta / clash / result
-const S = { mode: 'title', breaths: [], up: {}, slow: 1, slowUntil: 0, shake: 0, hype: 0, t: 0 };
+const S = { mode: 'title', breaths: [], up: {}, slow: 1, slowUntil: 0, shake: 0, mood: 'calm', moodAt: 0, t: 0 };
 const held = { left: false, right: false };
 let best = parseFloat(store.get('best')); if (!(best >= 0)) best = null;
 
@@ -53,26 +53,33 @@ function word(w) { const e = $('word'); e.textContent = w; e.classList.remove('s
 function resetBodies() {
   for (const r of [me, op]) { r.snap('ready'); r.breath = 0; }
   me.root.position.set(0, 0, CFG.move.start); op.root.position.set(0, 0, -CFG.move.start);
-  S.hype = 0; S.cam = null;
+  S.cam = null;
 }
+function mood(m) { S.mood = m; S.moodAt = secs(); } // 客席の気分
+function buzz(ms) { if (ms && touch) navigator.vibrate?.(ms); }
 function toReady(msg) {
-  mode('ready'); S.up = {}; S.kind = null;
+  mode('ready'); S.up = {}; S.kind = null; me.fp = true; S.cam = null;
   $('hint').textContent = msg;
-  snd.crowd(1, 0.8);
+  snd.crowd(1, 0.8); mood('calm');
 }
 
 function press(side) {
   if (S.mode === 'title' || held[side]) return;
+  if (S.mode === 'result') { $('result').hidden = true; snd.hushVoices(); resetBodies(); toReady(T.hint); } // 片手をついたら、すぐ次の1番へ
   held[side] = true; pad(side);
-  if (S.mode === 'ready' || S.mode === 'result') snd.place();
+  const both = held.left && held.right, p = CFG.press;
+  buzz(both ? p.vibrateBoth : p.vibrate);
+  if (S.mode === 'ready') { // 拳が土俵につく：砂、音、揺れを、押した側から返す
+    snd.place(side, both);
+    st.burst((side === 'left' ? -1 : 1) * P.fpDown.hx, 0.05, me.root.position.z - P.fpDown.hz, p.sand, 1.15, 0);
+    S.shake = Math.max(S.shake, calm ? 0 : both ? p.shakeBoth : p.shake);
+  }
   if (held.left && held.right) trySet(); else if (S.mode === 'ready') snd.crowd(CFG.sound.hushOneHand, 0.4);
 }
 function rearm() { if (held.left && held.right) trySet(); } // やり直しの間に、もう置いていた時
 function trySet() {
-  if (S.mode !== 'ready' && S.mode !== 'result') return;
-  if (S.mode === 'result') resetBodies();
-  $('result').hidden = true;
-  snd.hushCheer(); snd.crowd(0, CFG.sound.hushTime);
+  if (S.mode !== 'ready') return;
+  snd.hushVoices(); snd.crowd(0, CFG.sound.hushTime); mood('hush');
   mode('set'); S.up = {}; S.kind = null; S.err = null;
   S.breaths = makeBreaths(secs(), CFG.breath);
 }
@@ -80,8 +87,8 @@ function trySet() {
 // 離した瞬間。時刻は画面の更新ではなく、指のイベントの時刻を使う
 function release(side, time) {
   if (!held[side]) return;
-  held[side] = false; pad(side);
-  if (S.mode === 'ready') { if (!held.left && !held.right) snd.crowd(1, 0.5); return; }
+  held[side] = false; pad(side); buzz(CFG.press.vibrateLift);
+  if (S.mode === 'ready') { snd.lift(side); if (!held.left && !held.right) snd.crowd(1, 0.5); return; }
   if (S.mode === 'set') {
     S.up[side] = time;
     if (S.up.left !== undefined && S.up.right !== undefined) stand();
@@ -95,7 +102,7 @@ function stand() {
   if (Math.abs(left - right) > CFG.judge.sync) return misfire();
   const r = judge((left + right) / 2, S.breaths, CFG.judge);
   if (r.kind === 'early') {
-    mode('matta'); snd.kick(); snd.breath(null); snd.crowd(0.9, 0.5);
+    mode('matta'); me.fp = false; S.cam = null; snd.kick(); snd.breath(null); snd.crowd(0.9, 0.5); snd.voice('gasp', 0.7, { at: 0.12 }); mood('lean');
     S.err = r.err; S.stop = false;
     return;
   }
@@ -114,16 +121,17 @@ function abort() { // 電話や通知などで指が切れた時は、負けに�
 
 function impact() {
   const c = CFG.impact, k = S.kind, z = (me.root.position.z + op.root.position.z) / 2;
-  S.hit = true; S.t = 0;
+  S.hit = true; S.t = 0; me.fp = false; S.cam = null;
   const [slow, time, shake, sand] = k === 'aun' ? [c.aunSlow, c.aunSlowTime, c.aunShake, c.aunSand]
     : k === 'good' ? [c.goodSlow, c.goodSlowTime, c.goodShake, c.goodSand] : [c.lateSlow, c.lateSlowTime, c.lateShake, 70];
   S.slow = slow; S.slowUntil = secs() + time; S.shake = calm ? shake * 0.2 : shake;
-  snd.impact(k === 'aun' ? 1 : k === 'good' ? 0.75 : 0.65);
+  snd.impact(k === 'aun');
   st.burst(0, 0.95, z, sand, k === 'aun' ? 3.4 : 2.4, 0.2);
   S.ring = { z, t: 0, on: k !== 'late' };
-  if (k === 'aun') { word(T.aun); setTimeout(() => { if (S.kind === 'aun') { snd.cheer(1, 4); S.hype = 1; } }, time * 1000 - 120); }
-  else if (k === 'good') { snd.cheer(0.6, 3); S.hype = 0.5; }
-  else snd.crowd(1, 0.4);
+  if (k === 'aun') { word(T.aun); snd.voice('burst', 0.45); }
+  else if (k === 'good') snd.voice('burst', 0.8);
+  else { snd.voice('gasp', 0.9); snd.voice('burst', 0.4, { at: 0.1 }); }
+  mood('lean');
   if (k !== 'late') { const [b, u] = k === 'aun' ? CFG.move.aunFly : CFG.move.goodFly; S.fly = { vz: -b, vy: u, y: 0, down: false }; }
 }
 
@@ -145,6 +153,11 @@ function showResult() {
   $('result').hidden = false; $('hint').textContent = T.again;
   snd.crowd(1, 2);
 }
+function settled() { // 勝負が決まった瞬間。客席がいちばん沸く
+  if (S.done) return; S.done = true;
+  const k = S.kind;
+  snd.voice('cheer', k === 'aun' ? 1 : k === 'good' ? 0.75 : 0.45); mood(k === 'late' ? 'polite' : 'cheer');
+}
 
 // ---------- 毎コマ ----------
 let prev = secs();
@@ -162,7 +175,7 @@ function frame() {
   step(now, dt);
   me.apply(); op.apply();
   st.particles(dt);
-  S.hype = Math.max(0, S.hype - real * 0.2); st.crowd(now, S.hype);
+  st.crowd(now, S.mood, now - S.moodAt);
   camera(now, real);
   st.renderer.render(st.scene, st.camera);
 }
@@ -173,7 +186,8 @@ function step(now, dt) {
   if (S.mode === 'title' || S.mode === 'ready') {
     op.breath = idle; me.breath = idle * 0.6;
     op.toward('ready', 9, dt);
-    me.toward({ ...P.ready, ...(held.left && { hyL: P.set.hyL }), ...(held.right && { hyR: P.set.hyR }) }, 14, dt);
+    const up = CFG.press.lift + idle * 0.02;
+    me.toward({ ...P.fpDown, hyL: held.left ? P.fpDown.hyL : up, hyR: held.right ? P.fpDown.hyR : up }, CFG.press.slam, dt);
     return;
   }
   if (S.mode === 'set') {
@@ -183,7 +197,7 @@ function step(now, dt) {
     op.toward('set', 6, dt);
     // 先に離した側の手は、判定を待たずすぐに上げる
     const { left, right } = S.up;
-    me.toward({ ...P.set, ...(left !== undefined && { hyL: 0.6, pitch: 1.0 }), ...(right !== undefined && { hyR: 0.6, pitch: 1.0 }) }, (left ?? right) !== undefined ? 22 : 16, dt);
+    me.toward({ ...P.fpDown, ...(left !== undefined && { hyL: 0.6 }), ...(right !== undefined && { hyR: 0.6 }) }, CFG.press.slam, dt);
     const first = left ?? right;
     if (first !== undefined) { if (now - first > CFG.judge.sync + 0.03) misfire(); return; }
     if (now - CFG.judge.offset > S.breaths.at(-1).end + CFG.judge.goodLate) launch('late', null); // 相手が立つ
@@ -225,7 +239,7 @@ function step(now, dt) {
       const w = Math.sin(t * 17) * 0.13 * (1 - u * 0.5); // すり足
       me.toward({ ...P.pushed, fzL: 0.1 + w, fzR: -0.1 - w }, 14, dt); op.toward({ ...P.push, fzL: 0.05 - w, fzR: -0.25 + w }, 14, dt);
       if (S.t % 0.12 < dt) st.burst(0, 0.1, base + 0.1, 5, 0.9, 0);
-    } else { const p = t > 1.9 && t < 2.9 ? 'bow' : 'stand'; me.toward(p, 6, dt); op.toward(p, 6, dt); }
+    } else { settled(); const p = t > 1.9 && t < 2.9 ? 'bow' : 'stand'; me.toward(p, 6, dt); op.toward(p, 6, dt); }
   }
   if (S.mode === 'clash' && t > (win ? 1.9 : 1.75)) showResult();
 }
@@ -237,7 +251,7 @@ function flight(dt) { // 飛ばされた相手。すぐ起き上がって礼を�
     f.vy -= CFG.move.gravity * dt; f.y += f.vy * dt; r.z += f.vz * dt;
     b.position.y = Math.max(0, f.y);
     b.rotation.x = Math.max(-0.75, b.rotation.x - dt * 1.7);
-    if (f.y <= 0 && f.vy < 0) { f.down = true; f.t = 0; snd.thud(); st.burst(0, 0.1, r.z, 60, 1.6, 0); S.shake = Math.max(S.shake, calm ? 0 : 0.04); }
+    if (f.y <= 0 && f.vy < 0) { f.down = true; f.t = 0; snd.thud(); settled(); st.burst(0, 0.1, r.z, 60, 1.6, 0); S.shake = Math.max(S.shake, calm ? 0 : 0.04); }
     return;
   }
   f.t += dt;
@@ -250,18 +264,20 @@ function flight(dt) { // 飛ばされた相手。すぐ起き上がって礼を�
 
 function camera(now, real) {
   const cam = st.camera, tall = cam.aspect < 1, set = S.mode === 'set', z = me.root.position.z, after = S.mode === 'result' || (S.mode === 'clash' && S.hit);
-  let fov = tall ? 47 : 40;
-  // 自分の肩越し。両手をつくと、ゆっくり相手へ寄っていく
+  let fov = me.fp ? (tall ? 62 : 54) : tall ? 47 : 40;
   const push = set ? Math.min(1, (now - (S.breaths[0]?.t0 ?? now) + 1) / 9) : 0;
-  const up = tall ? 0 : 0.12;
+  const M0 = CFG.move.start;
   me.root.visible = S.mode !== 'title';
-  wantP.set(0.76 - push * 0.14, 1.2 - push * 0.16, z + 0.78 - push * 0.2);
-  wantL.set(0.1 - push * 0.06, (tall ? 0.36 : 0.5) + up, -1);
+  // 仕切りの間は自分の目線。左右の拳が、左右の丸のすぐ上に見える
+  wantP.set(0, 1.12 - push * 0.06, M0 + 0.72 - push * 0.12);
+  wantL.set(0, 0.0 + push * 0.05, -0.75);
   if (S.mode === 'title') { wantP.set(Math.sin(now * 0.25) * 0.25, 0.75, 1.75); wantL.set(0, tall ? 0.86 : 1.0, -1); }
   if (set) fov -= push * 5;
-  if (after && S.kind !== 'late') { wantP.set(1.0, 1.4, 1.35); wantL.set(0.12, tall ? 1.3 : 1.2, op.root.position.z * 0.75 - 0.5); }
-  if (after && S.kind === 'late') { wantP.set(1.5, 1.4, z + 1.3); wantL.set(-0.12, 1.1, z - 1.0); }
-  if (S.mode === 'matta') { wantP.set(1.05, 1.35, z + 1.0); wantL.set(0.1, 0.75, -1); }
+  // ぶつかった瞬間に横へ切り替え、両者の体と客席を見せる
+  const oz = op.root.position.z;
+  if (after && S.kind !== 'late') { wantP.set(2.35, 1.2, 1.75); wantL.set(0, S.mode === 'result' ? (tall ? 1.35 : 1.2) : 0.9, Math.min(0.15, oz * 0.85 + 0.6)); }
+  if (after && S.kind === 'late') { wantP.set(2.7, 1.3, z + 0.9); wantL.set(0, S.mode === 'result' ? (tall ? 1.45 : 1.2) : 0.95, z - (tall ? 0.45 : 0.65)); }
+  if (S.mode === 'matta') { wantP.set(2.3, 1.3, 1.9); wantL.set(0, 1.0, -0.15); }
   if (!S.cam) { S.cam = true; camPos.copy(wantP); camLook.copy(wantL); S.fov = fov; }
   const a = 1 - Math.exp(-(after ? 4 : 5) * real * (after ? Math.max(0.35, S.slow) : 1));
   camPos.lerp(wantP, a); camLook.lerp(wantL, a); S.fov = lerp(S.fov, fov, a);
@@ -305,10 +321,11 @@ for (const ev of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) doc
 $('start').onclick = () => {
   snd.unlock(); document.body.dataset.screen = 'play';
   resetBodies(); toReady(T.hint);
+  snd.ki(1); snd.ki(1, 0.62); // 拍子木は土俵に上がる時だけ。立ち合いの合図にはしない
 };
 $('home').onclick = () => {
   $('result').hidden = true; document.body.dataset.screen = 'title';
-  snd.hushCheer(); snd.crowd(0, 0.4); resetBodies(); mode('title');
+  snd.hushVoices(); snd.crowd(0, 0.4); mood('calm'); resetBodies(); mode('title');
 };
 $('helpBtn').onclick = () => { $('help').hidden = false; $('help').scrollTop = 0; $('helpClose').focus({ preventScroll: true }); };
 $('helpClose').onclick = () => { $('help').hidden = true; $('helpBtn').focus(); };
@@ -328,8 +345,9 @@ resetBodies(); mode('title');
 requestAnimationFrame(frame);
 await Promise.all([
   snd.prepare(p => { $('bar').style.transform = `scaleX(${p})`; }).catch(e => console.warn('音の準備に失敗', e)),
+  st.loadCrowd('img/crowd.webp'),
   document.fonts.load('20px Boku', '待').catch(() => {}),
 ]);
 st.burst(0, -4, 0, 1, 0, 0); // 砂の描画も先に済ませ、衝撃の瞬間に引っかからないようにする
 loaded = true; $('start').disabled = false; $('startText').textContent = T.start; $('bar').style.transform = 'scaleX(1)';
-window.tachiai = { S, CFG }; // 調整と確認用
+window.tachiai = { S, CFG, snd }; // 調整と確認用

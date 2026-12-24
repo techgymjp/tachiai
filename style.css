@@ -29,8 +29,9 @@ body[data-screen=title] :is(#pads,#hint,#result){display:none}
 .pad::after{content:"";position:absolute;inset:-26px;border-radius:50%}
 .pad::before{content:"";position:absolute;inset:14px;border-radius:50%;background:rgba(251,240,221,.14)}
 .pad[data-side=left]{left:max(13%,calc(50% - 230px))}.pad[data-side=right]{right:max(13%,calc(50% - 230px))}
-.pad.down{background:rgba(200,50,31,.42);border-color:#ff7b5f}
-body[data-mode=set] .pad{opacity:.38}body[data-mode=clash] .pad{opacity:.12}
+.pad{transition:transform .12s,background .12s}.pad.down{background:#c8321fd9;border-color:#fff;transform:scale(.88);transition:none;animation:ripple .4s}
+@keyframes ripple{from{box-shadow:0 0 0 0 #ffd9b0e0}to{box-shadow:0 0 0 44px #ffd9b000}}
+body[data-mode=set] .pad{opacity:.7}body[data-mode=clash] .pad{opacity:.12}
 kbd{font:700 26px system-ui;position:relative}
 .touch :is(kbd,.pc){display:none}
 #hint{position:absolute;inset-inline:24px;bottom:calc(env(safe-area-inset-bottom) + 11vh + 126px);text-align:center;font-weight:600;text-shadow:0 1px 8px #000,0 0 3px #000;pointer-events:none;transition:opacity .25s;text-wrap:balance}

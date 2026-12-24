@@ -10,6 +10,7 @@ export const POSES = {
   bow:    { py: 0.84, pz: -0.16, pitch: 0.72, head: 0.95, hx: 0.31, hyL: 0.60, hyR: 0.60, hz: 0.30, fx: 0.25, fzL: 0, fzR: 0, fyL: 0, fyR: 0, knee: 0.5 },
   ready:  { py: 0.50, pz: -0.26, pitch: 0.72, head: 0.02, hx: 0.40, hyL: 0.52, hyR: 0.52, hz: 0.26, fx: 0.40, fzL: -0.14, fzR: -0.14, fyL: 0, fyR: 0, knee: 1.1 },
   set:    { py: 0.53, pz: -0.34, pitch: 1.12, head: -0.12, hx: 0.27, hyL: 0.075, hyR: 0.075, hz: 0.38, fx: 0.38, fzL: -0.26, fzR: -0.30, fyL: 0, fyR: 0, knee: 1.0 },
+  fpDown: { py: 0.53, pz: -0.34, pitch: 1.12, head: -0.12, hx: 0.27, hyL: 0.075, hyR: 0.075, hz: 0.55, fx: 0.38, fzL: -0.26, fzR: -0.30, fyL: 0, fyR: 0, knee: 1.0 }, // 自分の目線での両手つき
   charge: { py: 0.64, pz: -0.10, pitch: 0.98, head: 0.05, hx: 0.24, hyL: 0.86, hyR: 0.92, hz: 0.74, fx: 0.30, fzL: 0.16, fzR: -0.58, fyL: 0, fyR: 0.03, knee: 0.5 },
   push:   { py: 0.66, pz: 0.02, pitch: 0.62, head: 0.0, hx: 0.23, hyL: 1.02, hyR: 1.05, hz: 0.88, fx: 0.32, fzL: 0.28, fzR: -0.42, fyL: 0, fyR: 0, knee: 0.7 },
   pushed: { py: 0.74, pz: -0.08, pitch: 0.02, head: 0.25, hx: 0.44, hyL: 0.96, hyR: 0.90, hz: 0.42, fx: 0.33, fzL: 0.22, fzR: -0.24, fyL: 0, fyR: 0, knee: 0.7 },
@@ -146,6 +147,7 @@ export class Rikishi {
     this.p = { ...POSES.ready };
     this.breath = 0;
     this.lift = 0.08;
+    this.fp = false; // 自分の目線（腕だけを見せる）
   }
 
   snap(name) { Object.assign(this.p, POSES[name]); this.body.rotation.set(0, 0, 0); this.body.position.set(0, 0, 0); }
@@ -165,12 +167,16 @@ export class Rikishi {
     this.head.rotation.x = p.head - p.pitch + b * 0.03;
     this.torso.updateMatrix();
     const { ua, fa, th, sh } = this.L;
+    this.torso.visible = !this.fp;
+    for (const l of this.legs) l.thigh.visible = l.shin.visible = l.foot.visible = !this.fp;
     for (const a of this.arms) {
       const s = a.s;
-      const sh0 = V(s * (0.305 + b * 0.015), 0.475 + up * 0.75, 0.0).applyMatrix4(this.torso.matrix);
+      const sh0 = this.fp ? V(s * 0.46, 0.53 + up, p.hz - 0.38)
+        : V(s * (0.305 + b * 0.015), 0.475 + up * 0.75, 0.0).applyMatrix4(this.torso.matrix);
       const hand = V(s * p.hx, s > 0 ? p.hyL : p.hyR, p.hz);
       const elbow = ik(sh0, hand, ua, fa, V(s * 0.9, -0.15, -0.35));
-      limb(a.upper, sh0, elbow); limb(a.fore, elbow, hand);
+      a.upper.scale.set(this.fp ? 0.72 : 1, this.fp ? 3 : 1, this.fp ? 0.72 : 1); // 目線の時は、肩先が画面の外へ続くように伸ばす
+      limb(a.upper, this.fp ? elbow.clone().lerp(sh0, 3) : sh0, elbow); limb(a.fore, elbow, hand);
       a.hand.position.copy(hand);
       a.hand.rotation.x = -Math.min(1.5, Math.max(0, hand.y - 0.1) * 1.7);
     }
