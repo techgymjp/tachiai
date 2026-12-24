@@ -4,8 +4,8 @@ export const KEYS = ['title', 'start', 'help', 'loading', 'hint', 'again', 'sync
   'gap', 'sec', 'early', 'late', 'best', 'share', 'copied', 'back', 'h1', 'h2', 'h3', 'h4', 'h5', 'pc', 'note', 'shareText'];
 
 export const LANGS = {
-  ja: ['日本語', ['立ち合い一瞬', '土俵へ', '遊び方', '準備中', '親指を2本置き、息を吐ききった瞬間に離す', '親指を2本置いて、もう一番', '両手を同時に離そう', '勝ち', '負け', '阿吽', '押し出し', '押し出され', '立てなかった', '待った',
-    '呼吸のずれ', '秒', '早い', '遅い', '最高記録', '結果をシェア', 'コピーしました', '戻る',
+  ja: ['日本語', ['立ち合い一瞬', '土俵へ', '遊び方', '準備中', '親指を|2本置き、|息を|吐ききった|瞬間に離す', '親指を|2本置いて、|もう一番', '両手を|同時に|離そう', '勝ち', '負け', '阿吽', '押し出し', '押し出され', '立てなかった', '待った',
+    '呼吸のずれ', '秒', '早い', '遅い', '最高記録', '結果を|シェア', 'コピーしました', '戻る',
     '左右の丸に親指を1本ずつ置くと、力士が両拳を土俵につく。',
     '始まりの合図はない。相手の肩の動きを見て、息の音を聞く。',
     '相手が息を吐ききった瞬間に、両方の親指を同時に離す。まっすぐぶつかる。',
@@ -217,4 +217,6 @@ export function detect(prefs) { // 端末の言語から選ぶ。無ければ英
   }
   return 'en';
 }
-export const texts = (lang) => Object.fromEntries([...KEYS.map((k, i) => [k, LANGS[lang][1][i]]), ...MOVE_KEYS.map((k, i) => [k, MOVE_TEXT[lang][i]])]);
+// 日本語の「|」は、折り返してよい場所のしるし。言葉の途中では折り返さない
+const wrap = (s) => s.replaceAll('|', '\u200b');
+export const texts = (lang) => Object.fromEntries([...KEYS.map((k, i) => [k, wrap(LANGS[lang][1][i])]), ...MOVE_KEYS.map((k, i) => [k, wrap(MOVE_TEXT[lang][i])])]);

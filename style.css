@@ -53,7 +53,7 @@ body:is([data-mode=set],[data-mode=clash],[data-mode=matta]) #hint{opacity:0}
 h2{font:700 34px/1.2 var(--big)}:lang(ja) h2{font-family:"Hiragino Mincho ProN","Noto Serif JP",serif}
 ol{margin:0;padding-inline-start:1.5em;display:grid;gap:14px;font-size:17px}li::marker{color:#ff8a70;font-weight:700}
 .note{font-size:14px;color:#dccbb2}
-@media(max-height:560px){#title{padding-top:5vh}h1,h1:lang(ja){font-size:40px}.menu{gap:8px}#title .menu{display:flex;width:auto}#pads{bottom:4vh}#hint{bottom:4vh;inset-inline:30%}#result{padding-top:8px}#rHow,:lang(ja) #rHow,#rNum{font-size:32px}.menu.row{margin-top:6px;flex-wrap:nowrap}.pad[data-side=left]{left:7%}.pad[data-side=right]{right:7%}}
+@media(max-height:560px) and (orientation:landscape){#title{padding-top:5vh}h1,h1:lang(ja){font-size:40px}.menu{gap:8px}#title .menu{display:flex;width:auto}#pads{bottom:4vh}#hint{bottom:4vh;inset-inline:30%}#result{padding:8px 74px 40px}#rHow,:lang(ja) #rHow,#rNum{font-size:32px}.menu.row{margin-top:6px;flex-wrap:nowrap}.pad[data-side=left]{left:7%}.pad[data-side=right]{right:7%}}
 @media(prefers-reduced-motion:reduce){#word.show{animation-timing-function:steps(1)}}
 #rMoves{font-size:17px;font-weight:600;margin-top:4px}
 #tip{position:absolute;inset-inline:16px;top:calc(env(safe-area-inset-top) + 9vh);text-align:center;text-shadow:0 2px 14px #000,0 0 4px #000;pointer-events:none;animation:in .3s both;text-wrap:balance}
@@ -66,3 +66,7 @@ h3{margin:0;font-size:20px;color:#ff9d86}.moves p{line-height:1.5}.moves p:nth-o
 .app body:is([data-mode=result],[data-mode=offer]) :is(#pads,#hint){display:none}
 #appInfo{display:flex;flex-wrap:wrap;gap:4px 18px}#appInfo a{color:inherit;padding:8px 0}
 .app #result .row{position:fixed;inset-inline:16px;bottom:calc(env(safe-area-inset-bottom) + var(--banner-h,0px) + 32px);margin:0}.app #again{flex:1 0 100%;max-width:340px}
+:is(:lang(ja),:lang(ko)) :is(#hint,#tip,#rWin,#rHow,#word,button,.veil){word-break:keep-all;overflow-wrap:anywhere}
+@media(orientation:portrait){#tip{top:calc(env(safe-area-inset-top) + max(9vh,66px))}#result{padding-top:calc(env(safe-area-inset-top) + max(4.5vh,44px))}}
+@media(max-height:600px) and (orientation:portrait){#title{padding-top:max(5vh,60px)}#result{padding-top:34px}#rHow,:lang(ja) #rHow{font-size:38px}#rNum{font-size:36px}#pads{bottom:5vh}#hint{bottom:calc(5vh + 124px)}}
+@media(max-height:560px) and (orientation:landscape){#tip{inset-inline:70px;top:12px}#tipSaw{font-size:20px}#tipAns{font-size:16px;margin-top:0}}

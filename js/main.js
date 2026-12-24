@@ -233,7 +233,7 @@ function showResult() {
   }
   $('rBest').textContent = [run ? T.streak.replace('{n}', run) : '', best === null ? '' : `${T.best} ${best.toFixed(2)} ${T.sec}`, redo].filter(Boolean).join('　');
   $('share').textContent = T.share;
-  S.share = [$('rHow').textContent, run ? T.streak.replace('{n}', run) : '', n !== null && win ? T.shareText.replace('{n}', n) : '', redo].filter(Boolean).join('｜');
+  S.share = [$('rHow').textContent, run ? T.streak.replace('{n}', run) : '', n !== null && win ? T.shareText.replace('{n}', n) : '', redo].filter(Boolean).join('｜').replaceAll('\u200b', '');
   $('result').hidden = false; $('hint').textContent = T.again;
   snd.crowd(1, 2);
 }
@@ -306,7 +306,7 @@ function step(now, dt) {
     else if (S.t < 1.9) { const p = S.t < 1.05 ? 'stand' : 'bow'; me.toward(p, 9, dt); op.toward(p, 9, dt); mz.z += (M.start - mz.z) * Math.min(1, dt * 4); }
     if (!S.stop && S.t > 0.14) { S.stop = true; word(T.matta); }
     op.breath = me.breath = 0.2;
-    if (S.t > 2.1) { mz.z = M.start; toReady(`${T.gap} ${Math.abs(S.err).toFixed(2)} ${T.sec}（${T.early}）`.replace(/[（）]/g, c => lang === 'ja' || lang === 'zh-Hant' ? c : c === '（' ? ' (' : ')')); if (S.foul) { S.win = false; S.err = null; ended(); } else rearm(); }
+    if (S.t > 2.1) { mz.z = M.start; toReady(`${T.gap} ${Math.abs(S.err).toFixed(2)} ${T.sec}（${T.early}）`.replace(/[（）]/g, c => lang === 'ja' || lang === 'zh-Hant' ? c : c === '（' ? ' (' : ')')); if (S.foul) { me.fp = false; S.win = false; S.err = null; ended(); } else rearm(); }
     return;
   }
   if (S.foul) { me.toward('stand', 6, dt); op.toward('stand', 6, dt); return; }

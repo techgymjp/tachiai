@@ -1,7 +1,7 @@
 // アプリ版（Android）だけで使う文言。Web 版では読み込まない。{n} には数が入る。
 export const APP_KEYS = ['again', 'paused', 'resume', 'top', 'keep', 'watch', 'giveUp', 'wait', 'fail', 'redo', 'adPref', 'privacy'];
 export const APP_TEXT = {
-  ja: ['もう一番', '一時停止', 'つづける', 'トップへ', '{n}連勝をつなぐ？', '広告を見て、やり直す', 'あきらめる', '広告を読み込み中', '広告を読み込めませんでした', 'やり直し{n}回', '広告の設定', 'プライバシーポリシー'],
+  ja: ['もう一番', '一時停止', 'つづける', 'トップへ', '{n}連勝を|つなぐ？', '広告を見て、|やり直す', 'あきらめる', '広告を読み込み中', '広告を|読み込めませんでした', 'やり直し{n}回', '広告の設定', 'プライバシーポリシー'],
   en: ['Go again', 'Paused', 'Resume', 'Title screen', 'Keep your streak of {n}?', 'Watch an ad to replay this bout', 'No thanks', 'Loading ad', 'The ad could not be loaded', 'Replays used: {n}', 'Ad settings', 'Privacy policy'],
   es: ['Otro combate', 'En pausa', 'Continuar', 'Inicio', '¿Mantener tu racha de {n}?', 'Ver un anuncio y repetir este combate', 'No, gracias', 'Cargando anuncio', 'No se pudo cargar el anuncio', 'Repeticiones: {n}', 'Ajustes de anuncios', 'Política de privacidad'],
   pt: ['Lutar de novo', 'Em pausa', 'Continuar', 'Início', 'Manter a sequência de {n}?', 'Ver um anúncio e repetir esta luta', 'Não, obrigado', 'Carregando anúncio', 'Não foi possível carregar o anúncio', 'Repetições: {n}', 'Configurações de anúncios', 'Política de privacidade'],
@@ -22,4 +22,4 @@ export const APP_TEXT = {
   sw: ['Cheza tena', 'Imesitishwa', 'Endelea', 'Skrini ya mwanzo', 'Uendeleze ushindi {n} mfululizo?', 'Tazama tangazo urudie pambano hili', 'Hapana, asante', 'Tangazo linapakiwa', 'Tangazo halikuweza kupakiwa', 'Marudio: {n}', 'Mipangilio ya matangazo', 'Sera ya faragha'],
   ta: ['மீண்டும் விளையாடு', 'இடைநிறுத்தம்', 'தொடர்க', 'முகப்புத் திரை', 'தொடர்ச்சியான {n} வெற்றிகளைத் தக்கவைக்கவா?', 'விளம்பரம் பார்த்து இந்தப் போட்டியை மீண்டும் ஆடு', 'வேண்டாம், நன்றி', 'விளம்பரம் ஏற்றப்படுகிறது', 'விளம்பரத்தை ஏற்ற முடியவில்லை', 'மறுமுறை ஆடியவை: {n}', 'விளம்பர அமைப்புகள்', 'தனியுரிமைக் கொள்கை'],
 };
-export const appTexts = (lang) => Object.fromEntries(APP_KEYS.map((k, i) => ['app_' + k, APP_TEXT[lang][i]]));
+export const appTexts = (lang) => Object.fromEntries(APP_KEYS.map((k, i) => ['app_' + k, APP_TEXT[lang][i].replaceAll('|', '\u200b')]));
