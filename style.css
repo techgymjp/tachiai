@@ -1,0 +1,56 @@
+@font-face{font-family:Boku;src:url(fonts/yuji-boku-subset.woff2) format("woff2");font-display:block}
+:root{--ink:#fbf0dd;--red:#c8321f;--night:#0b0708;--big:"Hiragino Mincho ProN","Noto Serif",Georgia,serif;color-scheme:dark}
+:lang(ja){--big:Boku,"Hiragino Mincho ProN",serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--night);position:fixed;inset:0;width:100%}
+body{color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+p,h1,h2{margin:0}[hidden]{display:none!important}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block}
+#shade{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse 75% 48% at 50% 48%,transparent 35%,#050303 100%)}
+button{font-family:inherit;font-size:17px;font-weight:600;line-height:1.3;color:var(--ink);background:rgba(20,10,8,.72);border:1.5px solid rgba(251,240,221,.45);border-radius:6px;min-height:52px;padding:10px 24px;cursor:pointer;touch-action:manipulation}
+button.main{background:var(--red);border-color:var(--red);color:#fff;position:relative;overflow:hidden}
+button:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.menu{display:grid;gap:12px;width:min(300px,78vw)}
+#title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 11vh) 20px calc(env(safe-area-inset-bottom) + 5vh);text-align:center}
+h1{font:700 clamp(40px,12.5vw,76px)/1.15 var(--big);text-shadow:0 3px 24px #000;max-width:11em;text-wrap:balance}
+h1:lang(ja){font-weight:400;font-size:clamp(44px,14.5vw,88px)}
+#title .menu{margin-top:auto}
+#start:disabled{background:#4a211a;border-color:#4a211a;cursor:default}
+#startText{position:relative;z-index:1}#bar{position:absolute;inset:0;background:var(--red);transform-origin:0 0;transform:scaleX(0)}
+.lang{margin-top:18px;display:flex;align-items:center;gap:8px;min-height:44px}
+.lang svg,#mute svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+select{font-family:inherit;font-size:16px;color:var(--ink);background:rgba(20,10,8,.72);border:1.5px solid rgba(251,240,221,.3);border-radius:6px;min-height:44px;padding:6px 10px}
+#mute{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:14px;width:46px;height:46px;min-height:0;padding:0;display:grid;place-items:center;border-color:transparent;background:rgba(20,10,8,.45)}
+#mute .sp{fill:currentColor}#mute .off,#mute[aria-pressed=true] .on{display:none}#mute[aria-pressed=true] .off{display:inline}
+body[data-screen=play] #title{display:none}
+body[data-screen=title] :is(#pads,#hint,#result){display:none}
+#pads{position:absolute;inset-inline:0;bottom:calc(env(safe-area-inset-bottom) + 11vh);height:112px;pointer-events:none;direction:ltr}
+.pad{position:absolute;width:104px;height:104px;border-radius:50%;border:2.5px solid rgba(251,240,221,.75);background:rgba(251,240,221,.09);pointer-events:auto;touch-action:none;display:grid;place-items:center;transition:opacity .5s}
+.pad::after{content:"";position:absolute;inset:-26px;border-radius:50%}
+.pad::before{content:"";position:absolute;inset:14px;border-radius:50%;background:rgba(251,240,221,.14)}
+.pad[data-side=left]{left:max(13%,calc(50% - 230px))}.pad[data-side=right]{right:max(13%,calc(50% - 230px))}
+.pad.down{background:rgba(200,50,31,.42);border-color:#ff7b5f}
+body[data-mode=set] .pad{opacity:.38}body[data-mode=clash] .pad{opacity:.12}
+kbd{font:700 26px system-ui;position:relative}
+.touch :is(kbd,.pc){display:none}
+#hint{position:absolute;inset-inline:24px;bottom:calc(env(safe-area-inset-bottom) + 11vh + 126px);text-align:center;font-weight:600;text-shadow:0 1px 8px #000,0 0 3px #000;pointer-events:none;transition:opacity .25s;text-wrap:balance}
+body:is([data-mode=set],[data-mode=clash],[data-mode=matta]) #hint{opacity:0}
+#word{position:absolute;inset-inline:12px;top:15vh;text-align:center;font:700 clamp(46px,16vw,130px)/1.1 var(--big);text-shadow:0 4px 30px #000;pointer-events:none;opacity:0;text-wrap:balance}
+:lang(ja) #word{font-weight:400;font-size:clamp(84px,30vw,200px)}
+#word.show{animation:stamp 1.5s both}
+@keyframes stamp{0%{opacity:0;transform:scale(1.5)}9%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0}}
+#result{position:absolute;inset-inline:0;top:0;padding:calc(env(safe-area-inset-top) + 4.5vh) 20px 40px;display:flex;flex-direction:column;align-items:center;text-align:center;background:linear-gradient(#080404e8 60%,transparent);animation:in .3s both}
+@keyframes in{from{opacity:0}}
+#rWin{font-weight:700;font-size:18px;color:#ffb9a6}
+#rHow{font:700 clamp(30px,9vw,52px)/1.15 var(--big);text-wrap:balance}:lang(ja) #rHow{font-weight:400;font-size:clamp(46px,14vw,76px)}
+#rGap{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:2px 10px;margin-top:6px}
+#rNum{font:800 clamp(38px,11vw,58px)/1.1 system-ui,-apple-system,"Hiragino Sans",sans-serif;font-variant-numeric:tabular-nums}
+#rBest{font-size:15px;color:#dccbb2}
+.menu.row{display:flex;flex-wrap:wrap;justify-content:center;width:auto;margin-top:12px;gap:10px}
+#help{position:absolute;inset:0;background:#120a08f2;overflow-y:auto;touch-action:pan-y;padding:calc(env(safe-area-inset-top) + 28px) 22px calc(env(safe-area-inset-bottom) + 28px);z-index:2}
+.sheet{max-width:560px;min-height:100%;margin:auto;display:flex;flex-direction:column;justify-content:center;gap:18px}
+h2{font:700 34px/1.2 var(--big)}:lang(ja) h2{font-family:"Hiragino Mincho ProN","Noto Serif JP",serif}
+ol{margin:0;padding-inline-start:1.5em;display:grid;gap:14px;font-size:17px}li::marker{color:#ff8a70;font-weight:700}
+.note{font-size:14px;color:#dccbb2}
+@media(max-height:560px){#title{padding-top:5vh}h1,h1:lang(ja){font-size:40px}.menu{gap:8px}#title .menu{display:flex;width:auto}#pads{bottom:4vh}#hint{bottom:4vh;inset-inline:30%}#result{padding-top:8px}#rHow,:lang(ja) #rHow,#rNum{font-size:32px}.menu.row{margin-top:6px;flex-wrap:nowrap}.pad[data-side=left]{left:7%}.pad[data-side=right]{right:7%}}
+@media(prefers-reduced-motion:reduce){#word.show{animation-timing-function:steps(1)}}
