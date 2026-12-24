@@ -5,13 +5,13 @@ export class Sound {
   constructor(cfg) { this.cfg = cfg; this.ctx = null; this.on = true; this.b = {}; this.tails = []; }
 
   // 読み込み画面のあいだに全部そろえる。progress は 0〜1
-  async prepare(progress) {
+  async prepare(ver, progress) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return progress(1);
     const x = this.ctx = new AC({ latencyHint: 'interactive' }), c = this.cfg; let n = 0;
     await Promise.all(FILES.map(async (f) => {
       try {
-        const data = await (await fetch(`sounds/${f}.mp3`)).arrayBuffer();
+        const data = await (await fetch(ver(`sounds/${f}.mp3`))).arrayBuffer();
         // 返事が来ない端末でも待ち続けない（遅れて届いた音は、そのあとから鳴る）
         await Promise.race([new Promise((ok, ng) => x.decodeAudioData(data, b => { this.b[f] = b; ok(); }, ng)), new Promise(ok => setTimeout(ok, 5000))]);
       } catch (e) { console.warn('音を読み込めませんでした', f, e); }

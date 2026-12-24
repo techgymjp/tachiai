@@ -41,3 +41,6 @@ npm test
 
 ## 力士の形
 `models/rikishi.bin` と `img/skin.webp` は `tools/build_rikishi.py` で作る。もとは [MakeHuman](https://github.com/makehumancommunity/makehuman) の人体データ（CC0）で、特定の人物はもとにしていない。姿勢は手元サーバーの `tools/pose.html` で確認できる。
+
+## 公開の前に
+`npm run stamp` で版番号を付け直す。これで、再読み込みすれば必ず新しい版になる（忘れると `npm test` が知らせる）。
