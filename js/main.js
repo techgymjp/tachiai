@@ -79,7 +79,7 @@ function press(side) {
   buzz(both ? p.vibrateBoth : p.vibrate);
   if (S.mode === 'ready') { // 拳が土俵につく：砂、音、揺れを、押した側から返す
     snd.place(side, both);
-    st.burst((side === 'left' ? -1 : 1) * P.fpDown.hx, 0.05, me.root.position.z - P.fpDown.hz, p.sand, 1.15, 0);
+    st.burst((side === 'left' ? -1 : 1) * P.fpDown.hx * me.narrow, 0.05, me.root.position.z - P.fpDown.hz, p.sand, 1.15, 0);
     S.shake = Math.max(S.shake, calm ? 0 : both ? p.shakeBoth : p.shake);
   }
   if (held.left && held.right) trySet(); else if (S.mode === 'ready') snd.crowd(CFG.sound.hushOneHand, 0.4);
@@ -349,14 +349,15 @@ function flight(dt) { // 飛ばされた相手。すぐ起き上がって礼を�
 
 function camera(now, real) {
   const cam = st.camera, tall = cam.aspect < 1, set = S.mode === 'set', z = me.root.position.z, after = S.mode === 'result' || (S.mode === 'clash' && S.hit);
-  let fov = me.fp ? (tall ? 62 : 54) : tall ? 47 : 40;
+  let fov = me.fp ? (tall ? 70 : 64) : tall ? 47 : 40;
   const push = set ? Math.min(1, (now - (S.breaths[0]?.t0 ?? now) + 1) / 9) : 0;
   const M0 = CFG.move.start;
   me.root.visible = S.mode !== 'title' && S.mode !== 'review';
   const mx = me.root.position.x, lose = S.fin === 'pushed';
   // 仕切りの間は自分の目線。左右の拳が、左右の丸のすぐ上に見える
-  wantP.set(mx, 1.12 - push * 0.06, M0 + 0.72 - push * 0.12);
-  wantL.set(mx * 0.6, 0.0 + push * 0.05, -0.75);
+  me.narrow = tall ? 0.66 : 1; // 縦の画面では、両手を内側に寄せる
+  wantP.set(mx, 0.74, M0 + 0.16);
+  wantL.set(mx * 0.6, 0.74 - 1.16 * Math.tan(tall ? 0.31 : 0.265), 0);
   if (S.mode === 'title') { wantP.set(Math.sin(now * 0.25) * 0.25, 0.75, 1.75); wantL.set(0, tall ? 0.86 : 1.0, -1); }
   if (set) fov -= push * 5;
   // ぶつかった瞬間に横へ切り替え、両者の体と客席を見せる

@@ -13,7 +13,7 @@ export const POSES = {
   bow:    pose({ py: 0.96, pz: -0.16, pitch: 0.62, head: 0.85, hx: 0.30, hyL: 0.62, hyR: 0.62, hz: 0.28 }),
   ready:  pose({ py: 0.56, pz: -0.26, pitch: 0.62, head: 0.0, hx: 0.42, hyL: 0.56, hyR: 0.56, hz: 0.24, fx: 0.36, fzL: -0.18, fzR: -0.18, knee: 1.0, open: 0.4 }),
   set:    pose({ py: 0.60, pz: -0.30, pitch: 1.12, head: 0.02, hx: 0.25, hyL: 0.055, hyR: 0.055, hz: 0.32, fx: 0.34, fzL: -0.30, fzR: -0.34, knee: 0.9, open: 0, hang: 0 }),
-  fpDown: pose({ py: 0.60, pz: -0.30, pitch: 1.12, head: 0.02, hx: 0.27, hyL: 0.055, hyR: 0.055, hz: 0.55, fx: 0.34, fzL: -0.30, fzR: -0.34, knee: 0.9, open: 0, hang: 0 }), // 自分の目線での両手つき
+  fpDown: pose({ py: 0.60, pz: -0.30, pitch: 1.12, head: 0.02, hx: 0.27, hyL: 0.055, hyR: 0.055, hz: 0.56, fx: 0.34, fzL: -0.30, fzR: -0.34, knee: 0.9, open: 0, hang: 0 }), // 自分の目線での両手つき
   uke:    pose({ py: 0.66, pz: -0.22, pitch: 0.42, head: 0.0, hx: 0.34, hyL: 0.92, hyR: 0.92, hz: 0.40, fx: 0.42, fzL: 0.04, fzR: -0.22, knee: 1.0, open: 1, palm: 0.8, hang: 0 }),
   dodge:  pose({ py: 0.84, pz: -0.08, pitch: 0.42, head: 0.05, hx: 0.30, hyL: 1.16, hyR: 1.04, hz: 0.48, fx: 0.36, fzL: 0.16, fzR: -0.22, fyL: 0.02, knee: 0.6, open: 1, palm: 0.9, hang: 0 }),
   slap:   pose({ py: 0.80, pz: 0.0, pitch: 0.62, head: 0.2, hx: 0.20, hyL: 0.70, hyR: 0.78, hz: 0.66, fx: 0.38, fzL: 0.20, fzR: -0.30, knee: 0.7, open: 1, palm: 0.35, hang: 0 }),
@@ -81,7 +81,7 @@ export class Rikishi {
     this.p = { ...POSES.ready };
     this.heel = 0.25; this.eye = 0; this.turn = 0; // かかとの浮き、目の向き、顔の向き（癖に使う）
     this.breath = 0; this.lift = 0.08;
-    this.fp = false; // 自分の目線（腕だけを見せる）
+    this.narrow = 1; this.fp = false; // 自分の目線（腕だけを見せる）
     this.sway = V(); this.swayV = V(); this.last = null; this.time = 0; // 腹の揺れ
   }
 
@@ -117,16 +117,15 @@ export class Rikishi {
     this.skin = new THREE.SkinnedMesh(skin.clone(), new THREE.MeshStandardMaterial({ map: tex, color: tone, roughness: 0.52 }));
     this.wear2 = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ map: pattern, vertexColors: true, roughness: 0.5 }));
     for (const x of [this.skin, this.wear2]) { x.bind(skeleton, new THREE.Matrix4()); x.castShadow = x.receiveShadow = true; x.frustumCulled = false; this.body.add(x); }
-    // 自分の目線用の腕。二の腕だけを後ろへ長く伸ばし、付け根がカメラの後ろに隠れるようにする
+    // 自分の目線用の腕。形と長さは本物のまま、画面の外になる肩先だけを少し足して、切り口を隠す
     const ag = skin.clone(), pos = ag.attributes.position, nor = ag.attributes.normal, sj = ag.attributes.skinIndex, v = V(), nv = V();
     ag.setIndex(new THREE.BufferAttribute(skin.index.array.slice(meta.armStart), 1));
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i); const s = v.x > 0 ? 'L' : 'R', keep = ['fa' + s, 'ft' + s, 'hand' + s].map(n => meta.bones.indexOf(n)), u = meta.bones.indexOf('ua' + s);
       for (let c = 0; c < 4; c++) if (!keep.includes(sj.getComponent(i, c))) sj.setComponent(i, c, u);
-      const ax = J['ua' + s].clone().sub(J['fa' + s]).normalize(), t = v.clone().sub(J['fa' + s]).dot(ax) - 0.05;
+      const ax = J['ua' + s].clone().sub(J['fa' + s]).normalize(), t = v.clone().sub(J['fa' + s]).dot(ax) - 0.12;
       if (t > 0) {
-        const mid = J['fa' + s].clone().addScaledVector(ax, t + 0.05); v.sub(mid).multiplyScalar(1 - 0.32 * Math.min(1, t / 0.12)).add(mid); // 手前は大きく写るので細めに
-        v.addScaledVector(ax, t * 11); pos.setXYZ(i, v.x, v.y, v.z);
+        v.addScaledVector(ax, t * 3.5); pos.setXYZ(i, v.x, v.y, v.z);
         nv.fromBufferAttribute(nor, i); nv.addScaledVector(ax, -nv.dot(ax) * 0.9).normalize(); nor.setXYZ(i, nv.x, nv.y, nv.z);
       }
     }
@@ -183,7 +182,8 @@ export class Rikishi {
     for (const s of ['L', 'R']) {
       const d = this.side[s], k = d.k;
       // 肩。手を伸ばす側へ、肩甲骨ごと少し出す
-      const hand = V(k * p.hx, k > 0 ? p.hyL : p.hyR, p.hz);
+      const hand = V(k * p.hx * (fp ? this.narrow : 1), k > 0 ? p.hyL : p.hyR, p.hz);
+      const hang = fp ? 0.75 * Math.min(1, Math.max(0, (hand.y - 0.08) / 0.18)) : p.hang; // 目線の時、浮かせた拳は腕の延長へ向ける
       let sh0 = J['ua' + s].clone().sub(J.chest).applyMatrix4(at.chest); sh0.y += up * 0.6;
       const reach = hand.clone().sub(sh0), far = reach.length(); sh0.addScaledVector(reach.normalize(), Math.min(0.075, Math.max(0, far - 0.42) * 0.4));
       const cl = spin('clav' + s, 'chest', pitch * 1.12), cp = V().setFromMatrixPosition(cl), rest = J['ua' + s].clone().sub(J['clav' + s]).transformDirection(at.chest);
@@ -192,17 +192,18 @@ export class Rikishi {
       qf.setFromRotationMatrix(frame(V(), V(0, -1, 0.10), V(k * 0.55, 0, 1)));
       qp.setFromRotationMatrix(frame(V(), V(-k * 0.25, 0.92, 0.42), V(0, 0.3, -1)));
       const q = qf.clone().slerp(qp, p.palm);
-      const f = V(0, 1, 0).applyQuaternion(q), wrist = hand.clone().addScaledVector(f, -d.hand * (1 - p.hang) * 0.85);
+      const f = V(0, 1, 0).applyQuaternion(q), wrist = hand.clone().addScaledVector(f, -d.hand * (1 - hang) * 0.85);
       let elbow;
-      if (fp) { // 腕は、こぶしからカメラのすぐ下へ向かって伸びる
-        const eye = V(k * 0.36, 0.78 + up, -0.74), fd = eye.clone().sub(wrist).normalize().add(V(k * 0.10, 0.34, 0)).normalize();
-        elbow = wrist.clone().addScaledVector(fd, d.fa); sh0 = elbow.clone().addScaledVector(eye.sub(elbow).normalize(), d.ua);
+      if (fp) { // 肩は目の斜め下。肘は少しだけ外へ曲げる
+        const eye = V(k * (hand.x * k + 0.10), 0.44 + up, -0.22);
+        elbow = wrist.clone().addScaledVector(eye.clone().sub(wrist).normalize().add(V(k * 0.10, 0.16, 0)).normalize(), d.fa);
+        sh0 = elbow.clone().addScaledVector(eye.sub(elbow).normalize(), d.ua);
       } else elbow = ik(sh0, wrist, d.ua, d.fa, V(k * 0.9, -0.35, -0.45));
       const bend = elbow.clone().sub(sh0.clone().lerp(wrist, 0.5));
       const fa = wrist.clone().sub(elbow), ua = elbow.clone().sub(sh0);
       frame(sh0, ua, bend, at['ua' + s]);
       frame(elbow, fa, bend, at['fa' + s]);
-      qh.setFromRotationMatrix(m.multiplyMatrices(at['fa' + s], d.handRel)); q.slerp(qh, p.hang);
+      qh.setFromRotationMatrix(m.multiplyMatrices(at['fa' + s], d.handRel)); q.slerp(qh, hang);
       at['hand' + s].compose(wrist, q, one);
       // 手首のねじれは、前腕の先半分に分ける
       const z = V(0, 0, 1).applyQuaternion(q), z0 = V(0, 0, 1).applyQuaternion(qh), ax = fa.clone().normalize();
