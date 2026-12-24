@@ -29,6 +29,9 @@ npm test
 | `img/crowd.webp` | 観客12人×4姿勢の一覧画像 |
 | `tools/` | 観客と音を作り直す道具（遊ぶだけなら不要） |
 | `js/i18n.js`、`js/i18n_moves.js` | 20言語の文言 |
+| `js/app.js`、`js/ads.js`、`js/i18n_app.js`、`js/build-info.js` | アプリ版だけの機能、広告、文言、版の表示（Web 版では読み込まない） |
+| `android/`、`capacitor.config.json`、`scripts/build-web.js` | Android アプリのプロジェクトと、同梱するファイルを `www/` にまとめる道具 |
+| `assets/`、`docs/store/` | アイコンと起動画面の元の絵、ストアの画像と紹介文 |
 
 組み立て作業は不要で、`main` に置いたものがそのまま公開される。
 
@@ -44,3 +47,47 @@ npm test
 
 ## 公開の前に
 `npm run stamp` で版番号を付け直す。これで、再読み込みすれば必ず新しい版になる（忘れると `npm test` が知らせる）。
+
+## Android アプリ
+
+[Capacitor](https://capacitorjs.com/) でゲームのファイルをアプリの中に入れているので、通信がなくても遊べる。パッケージ名は `jp.techgym.tachiai`（Google Play に一度出すと変えられない）。
+
+- 動作確認用 APK の画面：https://github.com/techgymjp/tachiai/releases/tag/android-latest
+- APK を直接：https://github.com/techgymjp/tachiai/releases/latest/download/tachiai.apk
+
+<img src="docs/apk-qr.png" alt="リリース画面の QR コード" width="180">
+
+- 縦画面に固定、全画面表示。遊んでいる間は画面が暗くならない
+- 戻るボタン：取組中は一時停止、題名と結果の画面ではアプリを終了
+- 「結果をシェア」は Android の共有メニューを開く
+- プライバシーポリシー、広告の設定（必要な地域だけ）、版の番号は、遊び方のいちばん下
+
+### 広告（Google AdMob。アプリ版だけ）
+
+| 種類 | 出す場面 |
+|---|---|
+| バナー | 題名、遊び方、一時停止、結果の画面の下。取組の間とやり直しの案内では出さない |
+| 全画面 | 取組を始める、もう一番、一時停止からの再開、題名へ戻る時に毎回（読み込めていなければ出さずに進む） |
+| リワード | 連勝が止まった時に「広告を見て、やり直す」。同じ相手・同じ呼吸の一番をやり直せる（1つの連勝につき5回まで、8秒で自動的に結果へ）。回数は結果とシェア文に出る |
+
+- 動作確認用 APK は、いつも Google のテスト広告。Google Play 用の .aab だけ `ADMOB_MODE=production` で本番の広告になる
+- 本番の広告ユニット ID は `js/ads.js` の `production`（空の種類は出ない）、アプリ ID は `android/app/src/main/res/values/strings.xml` の `admob_app_id`。**どちらもまだ入れていない**
+
+### ビルド
+
+`main` にプッシュすると GitHub Actions（`.github/workflows/android.yml`）が APK を作り、上のリリース画面に載せる。
+GitHub Secrets に `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` を登録すると、Google Play 用の署名付き .aab も作り、実行結果の Artifacts に `tachiai-release-aab` として置く。
+
+`android/app/debug.keystore` は動作確認用の鍵（公開して問題ないもの）。Google Play 用の鍵は、絶対にこのリポジトリに入れない。
+
+手元の Android Studio で開く時：
+
+```bash
+npm ci
+npm run android:sync
+npm run android:open
+```
+
+## ライセンス
+
+著作権はテックジム株式会社にあり、許可のない複製、改変、再配布、アプリストアなどでの公開はできない。テックジムの受講生が学習のために複製、改変することは認める（公開、広告、販売は不可）。詳しくは `LICENSE`。同梱しているものは、それぞれのライセンスに従う。

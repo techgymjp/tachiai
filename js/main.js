@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.min.js';
 import { CFG } from './config.js';
-import { makeBreaths, breathAt, judge, resolve, makeFoe, ANSWER } from './judge.js';
+import { seeded, makeBreaths, breathAt, judge, resolve, makeFoe, ANSWER } from './judge.js';
 import { Rikishi, POSES as P, loadRikishi } from './rikishi.js';
 import { makeStage } from './stage.js';
 import { Sound } from './audio.js';
@@ -12,10 +12,21 @@ const store = {
   get(k) { try { return localStorage.getItem('tachiai.' + k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('tachiai.' + k, v); } catch { /* 保存できなくても遊べる */ } },
 };
-const touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
+const native = !!window.Capacitor?.isNativePlatform?.(); // Android アプリの中か
+const touch = native || matchMedia('(hover: none) and (pointer: coarse)').matches;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 document.documentElement.classList.toggle('touch', touch);
 const secs = () => performance.now() / 1000;
+
+// アプリ版だけの機能（広告、戻るボタンなど）。Web 版では null のまま
+const app = native ? (await import('./app.js')).startApp({
+  quiet: () => snd.pause(), sound: () => snd.unlock(),
+  playing: () => document.body.dataset.screen === 'play' && !['result', 'offer'].includes(S.mode),
+  pause() { owner.clear(); if (S.mode === 'clash' && S.waiting) { S.waiting = false; resetPlaces(); toReady(T.hint); } abort(); snd.pause(); screens(); },
+  resume() { screens(); snd.unlock(); }, top: () => goTitle(), again: () => nextBout(),
+}) : null;
+const breakThen = app ? app.breakThen : (next) => next(); // 画面の変わり目。アプリでは広告をはさむ
+function screens() { app?.banner(document.body.dataset.screen === 'title' || !$('help').hidden || app.paused || S.mode === 'result'); }
 
 // ---------- 言葉 ----------
 let lang = store.get('lang'), T;
@@ -23,7 +34,7 @@ if (!LANGS[lang]) lang = detect(navigator.languages ?? [navigator.language ?? 'e
 const ver = (p) => `${p}?v=${document.documentElement.dataset.v}`; // 古いファイルを使わせない
 let loaded = false, want = false; // want: 読み込み中に「土俵へ」が押された
 function setLang(l) {
-  lang = l; T = texts(l);
+  lang = l; T = app ? { ...texts(l), ...app.texts(l) } : texts(l);
   document.documentElement.lang = l;
   document.documentElement.dir = RTL.includes(l) ? 'rtl' : 'ltr';
   document.title = T.title;
@@ -48,14 +59,17 @@ const snd = new Sound(CFG.sound);
 // mode: title / ready / set（両手をついた）/ matta / clash / result
 const S = { mode: 'title', breaths: [], up: {}, slow: 1, slowUntil: 0, shake: 0, mood: 'calm', moodAt: 0, t: 0 };
 const held = { left: false, right: false };
+let retries = 0; // 今の連勝の中で、広告を見てやり直した回数（アプリだけ）
 let streak = 0, topStreak = +store.get('streak') || 0;
 let best = parseFloat(store.get('best')); if (!(best >= 0)) best = null;
 
-function mode(m) { S.mode = m; S.t = 0; document.body.dataset.mode = m; }
+function mode(m) { S.mode = m; S.t = 0; document.body.dataset.mode = m; screens(); }
 function word(w) { const e = $('word'); e.textContent = w; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
 function resetBodies() {
-  resetPlaces(); S.foe = makeFoe(streak, CFG.read); S.mattas = 0; S.foul = false;
+  resetPlaces(); S.foe = makeFoe(streak, CFG.read); S.mattas = 0; S.foul = false; S.seed = Math.random() * 2 ** 32; S.sets = 0;
 }
+function nextBout() { $('result').hidden = true; snd.hushVoices(); resetBodies(); toReady(T.hint); }
+function sameBout() { snd.hushVoices(); resetPlaces(); S.mattas = S.sets = 0; S.foul = false; toReady(T.hint); } // 同じ相手、同じ呼吸で
 function resetPlaces() {
   for (const r of [me, op]) { r.snap('ready'); r.breath = 0; }
   me.root.position.set(0, 0, CFG.move.start); op.root.position.set(0, 0, -CFG.move.start);
@@ -71,9 +85,9 @@ function toReady(msg) {
 }
 
 function press(side) {
-  if (S.mode === 'title' || held[side]) return;
-  if (S.mode === 'review') { showResult(); return; } // 癖の見直しは、押せば飛ばせる
-  if (S.mode === 'result') { $('result').hidden = true; snd.hushVoices(); resetBodies(); toReady(T.hint); } // 片手をついたら、すぐ次の1番へ
+  if (S.mode === 'title' || S.mode === 'offer' || held[side]) return;
+  if (S.mode === 'review') { ended(); return; } // 癖の見直しは、押せば飛ばせる
+  if (S.mode === 'result') { if (app) return; nextBout(); } // 片手をついたら、すぐ次の1番へ
   held[side] = true; pad(side);
   const both = held.left && held.right, p = CFG.press;
   buzz(both ? p.vibrateBoth : p.vibrate);
@@ -89,7 +103,7 @@ function trySet() {
   if (S.mode !== 'ready') return;
   snd.hushVoices(); snd.crowd(0, CFG.sound.hushTime); mood('hush');
   mode('set'); S.up = {}; S.kind = null; S.err = null; S.me = null; S.side = 1;
-  S.breaths = makeBreaths(secs(), CFG.breath);
+  S.breaths = makeBreaths(secs(), CFG.breath, seeded(S.seed + S.sets++));
 }
 
 // 離した瞬間。時刻は画面の更新ではなく、指のイベントの時刻を使う
@@ -192,14 +206,21 @@ function review() {
 }
 function finish() { // 立ち方を読み違えた負けだけ、癖を見直す
   const misread = !S.win && !S.foul && S.kind !== 'late' && S.me !== S.op;
-  if (misread) review(); else showResult();
+  if (misread) review(); else ended();
 }
 
+function ended() { // 連勝が止まった時だけ、アプリではやり直しをすすめる
+  if (!app?.canOffer || S.win && !S.foul || !streak || retries >= CFG.app.retryMax) return showResult();
+  keepTime('offer'); $('tip').hidden = true;
+  app.offer(streak, CFG.app.offerTime).then(redo => { if (redo) { retries++; sameBout(); } else showResult(); });
+}
+function keepTime(m) { const t = S.mode === 'clash' || S.mode === 'offer' ? S.t : 0; mode(m); S.t = t; } // 決着の動きを、続きから見せる
+
 function showResult() {
-  mode('result'); $('tip').hidden = true;
+  keepTime('result'); $('tip').hidden = true;
   const win = S.win && !S.foul, n = S.err === null ? null : Math.abs(S.err).toFixed(2);
   if (win) { streak++; if (streak > topStreak) { topStreak = streak; store.set('streak', streak); } }
-  const run = streak; if (!win) streak = 0;
+  const run = streak, redo = retries ? T.app_redo.replace('{n}', retries) : ''; if (!win) streak = retries = 0;
   $('rWin').textContent = win ? T.win : T.lose;
   $('rHow').textContent = S.foul ? T.foul : win ? (S.kind === 'aun' ? T.aun : S.fin === 'foeFalls' ? T.hataki : T.good) : S.kind === 'froze' && S.op !== 'atari' ? T.froze : S.fin === 'iFall' ? T.hatakare : T.beaten;
   $('rMoves').hidden = S.foul || S.kind === 'late' || !S.me;
@@ -210,9 +231,9 @@ function showResult() {
     $('rSide').textContent = +n === 0 ? '' : S.err < 0 ? T.early : T.late;
     if (win && S.me === 'atari' && (best === null || +n < best)) { best = +n; store.set('best', n); }
   }
-  $('rBest').textContent = [run ? T.streak.replace('{n}', run) : '', best === null ? '' : `${T.best} ${best.toFixed(2)} ${T.sec}`].filter(Boolean).join('　');
+  $('rBest').textContent = [run ? T.streak.replace('{n}', run) : '', best === null ? '' : `${T.best} ${best.toFixed(2)} ${T.sec}`, redo].filter(Boolean).join('　');
   $('share').textContent = T.share;
-  S.share = [$('rHow').textContent, run ? T.streak.replace('{n}', run) : '', n !== null && win ? T.shareText.replace('{n}', n) : ''].filter(Boolean).join('｜');
+  S.share = [$('rHow').textContent, run ? T.streak.replace('{n}', run) : '', n !== null && win ? T.shareText.replace('{n}', n) : '', redo].filter(Boolean).join('｜');
   $('result').hidden = false; $('hint').textContent = T.again;
   snd.crowd(1, 2);
 }
@@ -229,7 +250,7 @@ const lerp = (a, b, u) => a + (b - a) * u;
 
 function frame() {
   requestAnimationFrame(frame);
-  if (!$('help').hidden || document.hidden) { prev = secs(); return; } // 遊び方を読む間は描かない
+  if (!$('help').hidden || document.hidden || app?.paused) { prev = secs(); return; } // 遊び方を読む間は描かない
   const now = secs(), real = Math.min(0.05, now - prev); prev = now;
   st.watch(real);
   if (now > S.slowUntil) S.slow = Math.min(1, S.slow + real * 3);
@@ -244,6 +265,7 @@ function frame() {
 }
 
 function step(now, dt) {
+  app?.tick(dt);
   const M = CFG.move, mz = me.root.position, oz = op.root.position;
   const idle = 0.5 - 0.5 * Math.cos(now * 1.7);
   if (S.mode === 'title' || S.mode === 'ready') {
@@ -274,7 +296,7 @@ function step(now, dt) {
   if (S.mode === 'review') {
     op.breath = 0.5 - 0.5 * Math.cos(S.t * 2.2);
     const a = op.tell(S.foe.move, S.foe.side, 1.25, S.t); op.toward(a.p, 6, dt); op.wear(a, 1 - Math.exp(-8 * dt));
-    if (S.t > CFG.read.reviewTime) showResult();
+    if (S.t > CFG.read.reviewTime) ended();
     return;
   }
   if (S.mode === 'matta') {
@@ -284,7 +306,7 @@ function step(now, dt) {
     else if (S.t < 1.9) { const p = S.t < 1.05 ? 'stand' : 'bow'; me.toward(p, 9, dt); op.toward(p, 9, dt); mz.z += (M.start - mz.z) * Math.min(1, dt * 4); }
     if (!S.stop && S.t > 0.14) { S.stop = true; word(T.matta); }
     op.breath = me.breath = 0.2;
-    if (S.t > 2.1) { mz.z = M.start; toReady(`${T.gap} ${Math.abs(S.err).toFixed(2)} ${T.sec}（${T.early}）`.replace(/[（）]/g, c => lang === 'ja' || lang === 'zh-Hant' ? c : c === '（' ? ' (' : ')')); if (S.foul) { S.win = false; S.err = null; showResult(); } else rearm(); }
+    if (S.t > 2.1) { mz.z = M.start; toReady(`${T.gap} ${Math.abs(S.err).toFixed(2)} ${T.sec}（${T.early}）`.replace(/[（）]/g, c => lang === 'ja' || lang === 'zh-Hant' ? c : c === '（' ? ' (' : ')')); if (S.foul) { S.win = false; S.err = null; ended(); } else rearm(); }
     return;
   }
   if (S.foul) { me.toward('stand', 6, dt); op.toward('stand', 6, dt); return; }
@@ -348,7 +370,7 @@ function flight(dt) { // 飛ばされた相手。すぐ起き上がって礼を�
 }
 
 function camera(now, real) {
-  const cam = st.camera, tall = cam.aspect < 1, set = S.mode === 'set', z = me.root.position.z, after = S.mode === 'result' || (S.mode === 'clash' && S.hit);
+  const cam = st.camera, tall = cam.aspect < 1, set = S.mode === 'set', z = me.root.position.z, over = S.mode === 'result' || S.mode === 'offer', after = over || (S.mode === 'clash' && S.hit);
   let fov = me.fp ? (tall ? 70 : 64) : tall ? 47 : 40;
   const push = set ? Math.min(1, (now - (S.breaths[0]?.t0 ?? now) + 1) / 9) : 0;
   const M0 = CFG.move.start;
@@ -362,11 +384,11 @@ function camera(now, real) {
   if (set) fov -= push * 5;
   // ぶつかった瞬間に横へ切り替え、両者の体と客席を見せる
   const oz = op.root.position.z;
-  if (after && !lose) { wantP.set(mx + 2.5, 1.2, 1.75); wantL.set(mx, S.mode === 'result' ? (tall ? 1.35 : 1.2) : 0.9, Math.min(-0.05, oz * 0.92 + 0.25)); }
-  if (after && lose) { wantP.set(2.7, 1.3, z + 0.9); wantL.set(0, S.mode === 'result' ? (tall ? 1.45 : 1.2) : 0.95, z - (tall ? 0.45 : 0.65)); }
+  if (after && !lose) { wantP.set(mx + 2.5, 1.2, 1.75); wantL.set(mx, over ? (tall ? 1.35 : 1.2) : 0.9, Math.min(-0.05, oz * 0.92 + 0.25)); }
+  if (after && lose) { wantP.set(2.7, 1.3, z + 0.9); wantL.set(0, over ? (tall ? 1.45 : 1.2) : 0.95, z - (tall ? 0.45 : 0.65)); }
   if (S.mode === 'matta') { wantP.set(2.3, 1.3, 1.9); wantL.set(0, 1.0, -0.15); }
   if (after && (S.fin === 'iFall' || S.fin === 'foeFalls')) { const away = (S.fin === 'iFall' ? op : me).root.position.x > 0 ? -1 : 1; // よけた力士の反対側から見る
-    wantP.set(2.9 * away, 1.4, 1.5); wantL.set(0, S.mode === 'result' ? (tall ? 1.35 : 1.1) : 0.6, S.fin === 'iFall' ? -0.55 : 0.25); }
+    wantP.set(2.9 * away, 1.4, 1.5); wantL.set(0, over ? (tall ? 1.35 : 1.1) : 0.6, S.fin === 'iFall' ? -0.55 : 0.25); }
   if (S.mode === 'review') { // 癖の出ているところへ寄る
     const f = S.foe.move, h = -CFG.move.start;
     if (f === 'henka') { wantP.set(0.1, 0.95, h + 1.55); wantL.set(0, tall ? 0.95 : 0.82, h + 0.1); }
@@ -408,14 +430,14 @@ const keySide = { [CFG.keys.left]: 'left', [CFG.keys.right]: 'right' };
 addEventListener('keydown', e => { const s = keySide[e.code]; if (s && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { snd.unlock(); press(s); } });
 addEventListener('keyup', e => { const s = keySide[e.code]; if (s) release(s, at(e)); });
 addEventListener('blur', () => { owner.clear(); abort(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { owner.clear(); abort(); snd.pause(); } else if (S.mode !== 'title') snd.unlock(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { owner.clear(); abort(); snd.pause(); } else if (S.mode !== 'title' && !app?.paused) snd.unlock(); });
 for (const ev of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(ev, e => e.preventDefault());
 
 // ---------- ボタン ----------
 $('start').onclick = () => {
   snd.unlock();
-  if (!store.get('read3')) { $('helpClose').textContent = T.start; S.first = true; $('help').hidden = false; $('help').scrollTop = 0; return; } // 初めての人には、先に遊び方を見せる
-  enter();
+  if (!store.get('read3')) { $('helpClose').textContent = T.start; S.first = true; $('help').hidden = false; $('help').scrollTop = 0; screens(); return; } // 初めての人には、先に遊び方を見せる
+  breakThen(enter);
 };
 function enter() {
   if (!loaded) { want = true; document.body.dataset.wait = 1; $('startText').textContent = T.loading; return; } // 残りの読み込みが済みしだい始める
@@ -423,18 +445,20 @@ function enter() {
   resetBodies(); toReady(T.hint);
   snd.ki(1); snd.ki(1, 0.62); // 拍子木は土俵に上がる時だけ。立ち合いの合図にはしない
 }
-$('home').onclick = () => {
+function goTitle() {
   $('result').hidden = true; document.body.dataset.screen = 'title';
   snd.hushVoices(); snd.crowd(0, 0.4); mood('calm'); resetBodies(); mode('title');
-};
-$('helpBtn').onclick = () => { $('help').hidden = false; $('help').scrollTop = 0; $('helpClose').focus({ preventScroll: true }); };
-$('helpClose').onclick = () => { $('help').hidden = true; store.set('read3', 1); if (S.first) { S.first = false; snd.unlock(); $('helpClose').textContent = T.back; enter(); } else $('helpBtn').focus(); };
+}
+$('home').onclick = () => breakThen(goTitle);
+$('helpBtn').onclick = () => { $('help').hidden = false; $('help').scrollTop = 0; $('helpClose').focus({ preventScroll: true }); screens(); };
+$('helpClose').onclick = () => breakThen(() => { $('help').hidden = true; screens(); store.set('read3', 1); if (S.first) { S.first = false; snd.unlock(); $('helpClose').textContent = T.back; enter(); } else $('helpBtn').focus(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('help').hidden) $('helpClose').click(); });
 function setMute(m) { snd.mute(m); $('mute').setAttribute('aria-pressed', m); }
 $('mute').onclick = () => { const m = snd.on; setMute(m); store.set('mute', m ? 1 : 0); };
 setMute(store.get('mute') === '1');
 $('share').onclick = async () => {
   const data = { title: T.title, text: `${T.title}｜${S.share}`, url: SHARE_URL };
+  if (app) return app.share({ ...data, dialogTitle: T.share });
   if (navigator.share) { try { await navigator.share(data); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(`${data.text}\n${SHARE_URL}`); $('share').textContent = T.copied; setTimeout(() => { $('share').textContent = T.share; }, 1600); }
   catch { open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(data.text)}&url=${encodeURIComponent(SHARE_URL)}`, '_blank', 'noopener'); }
@@ -454,4 +478,4 @@ await Promise.all([
 st.burst(0, -4, 0, 1, 0, 0); // 砂の描画も先に済ませ、衝撃の瞬間に引っかからないようにする
 loaded = true; delete document.body.dataset.wait; document.body.dataset.ready = 1; $('startText').textContent = T.start;
 if (want) { want = false; enter(); }
-window.tachiai = { S, CFG, snd }; // 調整と確認用
+window.tachiai = { S, CFG, snd }; // 調整と確認用 @web-only

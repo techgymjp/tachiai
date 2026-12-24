@@ -24,3 +24,12 @@ test('読み合いの文言も20言語そろっている', () => {
     assert.ok(t.at(-1).includes('{n}'), k);
   }
 });
+
+test('アプリ版の文言も20言語そろっている', async () => {
+  const { APP_KEYS, APP_TEXT } = await import('../js/i18n_app.js');
+  assert.deepEqual(Object.keys(APP_TEXT), Object.keys(LANGS));
+  for (const [k, t] of Object.entries(APP_TEXT)) {
+    assert.equal(t.length, APP_KEYS.length, k); assert.ok(t.every(s => s.trim()), k);
+    for (const key of ['keep', 'redo']) assert.ok(t[APP_KEYS.indexOf(key)].includes('{n}'), k);
+  }
+});

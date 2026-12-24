@@ -1,6 +1,12 @@
 // 呼吸の時刻表と、立ち合いの判定。画面や音には触れない純粋な計算だけ。
 const pick = ([a, b], rnd) => a + (b - a) * rnd();
 
+// 同じ種からは、いつも同じ乱数の列が出る（同じ一番をやり直すため）
+export function seeded(a) {
+  a >>>= 0;
+  return () => { a = a + 0x6d2b79f5 >>> 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
+}
+
 // 相手の呼吸をまとめて決める。end が「吐ききった瞬間」。
 export function makeBreaths(start, cfg, rnd = Math.random) {
   const n = Math.floor(pick([cfg.count[0], cfg.count[1] + 1 - 1e-9], rnd));

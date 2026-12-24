@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- ホーム画面に出るアプリ名。ゲームの題名（js/i18n.js）と同じ -->
+    <string name="app_name">ซูโม่ชั่วพริบตา</string>
+    <string name="title_activity_main">ซูโม่ชั่วพริบตา</string>
+</resources>

@@ -1,0 +1,8 @@
+{
+  "appId": "jp.techgym.tachiai",
+  "appName": "立ち合い一瞬",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0b0708"
+  }
+}

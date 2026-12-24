@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- ホーム画面に出るアプリ名。ゲームの題名（js/i18n.js）と同じ -->
+    <string name="app_name">Split-Second Sumo</string>
+    <string name="title_activity_main">Split-Second Sumo</string>
+    <string name="package_name">jp.techgym.tachiai</string>
+    <string name="custom_url_scheme">jp.techgym.tachiai</string>
+    <!-- AdMob のアプリ ID。いまは Google のテスト用。AdMob に登録したら本番のものに差し替える -->
+    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
+</resources>

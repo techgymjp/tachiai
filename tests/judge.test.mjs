@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CFG } from '../js/config.js';
-import { makeBreaths, breathAt, judge, resolve, makeFoe, MOVES, ANSWER } from '../js/judge.js';
+import { seeded, makeBreaths, breathAt, judge, resolve, makeFoe, MOVES, ANSWER } from '../js/judge.js';
 
 const J = { ...CFG.judge, aun: 0.06, goodEarly: 0.16, goodLate: 0.18, lateMax: 0.6, offset: 0 };
 const list = [{ end: 10 }, { end: 14 }];
@@ -48,4 +48,9 @@ test('連勝すると癖が小さくなり、だましは決めた連勝数か�
     if (b.feint) { feints++; assert.notEqual(b.feint, b.move); }
   }
   assert.equal(seen.size, 3); assert.ok(feints > 100);
+});
+
+test('同じ種なら、同じ呼吸になる', () => {
+  const m = (s) => makeBreaths(0, CFG.breath, seeded(s));
+  assert.deepEqual(m(7), m(7)); assert.notDeepEqual(m(7), m(8));
 });
