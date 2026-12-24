@@ -15,6 +15,10 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
 <link rel="preload" href="fonts/yuji-boku-subset.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="vendor/three.min.js">
+<link rel="modulepreload" href="js/main.js"><link rel="modulepreload" href="js/config.js"><link rel="modulepreload" href="js/judge.js"><link rel="modulepreload" href="js/rikishi.js"><link rel="modulepreload" href="js/stage.js"><link rel="modulepreload" href="js/audio.js"><link rel="modulepreload" href="js/i18n.js"><link rel="modulepreload" href="js/i18n_moves.js">
+<link rel="preload" href="models/rikishi.bin" as="fetch" crossorigin>
+<link rel="preload" href="img/crowd.webp" as="image">
+<link rel="preload" href="img/skin_s.webp" as="image" media="(hover: none) and (pointer: coarse)">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-screen="title">
@@ -25,7 +29,7 @@
 <main id="title">
   <h1 data-t="title">立ち合い一瞬</h1>
   <div class="menu">
-    <button id="start" class="main" disabled><span id="startText">準備中</span><i id="bar"></i></button>
+    <button id="start" class="main"><span id="startText">土俵へ</span><i id="bar"></i></button>
     <button id="helpBtn" data-t="help">遊び方</button>
   </div>
   <label class="lang"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><select id="lang" aria-label="Language"></select></label>

@@ -27,22 +27,31 @@ export const POSES = {
 };
 
 // ---- 形の読み込み
+function unpack(raw, off, n, c, two, index) { // となりとの差で詰めた数値を戻す（詰め方は tools/build_rikishi.py）
+  const o = new Int32Array(n), m = n / c; let top = 0;
+  for (let k = 0; k < c; k++) for (let i = 0, v = 0; i < m; i++) {
+    const p = off + k * m + i, z = raw[p] + (two ? raw[p + n] << 8 : 0), d = z & 1 ? -(z + 1) / 2 : z / 2;
+    if (index) { v = top - d; if (v >= top) top = v + 1; } else v += d;
+    o[i * c + k] = v;
+  }
+  return o;
+}
 let model = null;
 export async function loadRikishi(url, skinUrl) {
   const [buf, im] = await Promise.all([fetch(url).then(r => r.arrayBuffer()), new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = skinUrl; })]);
   const n = new DataView(buf).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), base = 4 + n;
-  const T = { '<i2': Int16Array, '<u2': Uint16Array, '|i1': Int8Array, '|u1': Uint8Array }, d = {};
-  for (const k in meta.data) { const [off, len, t] = meta.data[k]; d[k] = new T[t](buf.slice(base + off, base + off + len * T[t].BYTES_PER_ELEMENT)); }
-  const pos = (q) => { const o = new Float32Array(q.length); for (let i = 0; i < q.length; i++) o[i] = q[i] / 32767 + (i % 3 === 1 ? 0.95 : 0); return o; };
+  const raw = new Uint8Array(buf, base), d = {};
+  for (const k in meta.data) d[k] = unpack(raw, ...meta.data[k]);
+  const pos = (q) => { const o = new Float32Array(q.length); for (let i = 0; i < q.length; i++) o[i] = q[i] / 5000 + (i % 3 === 1 ? 0.95 : 0); return o; };
   const F = (a, c, norm) => new THREE.BufferAttribute(a, c, norm);
   const geo = (p, nn, uv, j, w, i) => {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', F(pos(p), 3)); g.setAttribute('normal', F(Float32Array.from(nn, v => v / 127), 3)); g.setAttribute('uv', F(uv, 2, true));
-    g.setAttribute('skinIndex', F(j, 4)); g.setAttribute('skinWeight', F(w, 4, true)); g.setIndex(F(i, 1)); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', F(pos(p), 3)); g.setAttribute('normal', F(Float32Array.from(nn, v => v / 63), 3)); g.setAttribute('uv', F(Float32Array.from(uv, v => v / 8191), 2));
+    g.setAttribute('skinIndex', F(Uint8Array.from(j), 4)); g.setAttribute('skinWeight', F(Uint8Array.from(w), 4, true)); g.setIndex(F(Uint16Array.from(i), 1)); return g;
   };
   const skin = geo(d.p, d.n, d.uv, d.j, d.w, d.i), rest = geo(d.p2, d.n2, d.uv2, d.j2, d.w2, d.i2);
   // 握りこぶしは、開いた手との差だけを持つ
   const mp = new Float32Array(d.p.length), mn = new Float32Array(d.p.length), sp = skin.attributes.position.array, sn = skin.attributes.normal.array, fp = pos(d.fp);
-  d.fi.forEach((v, k) => { for (let c = 0; c < 3; c++) { mp[v * 3 + c] = fp[k * 3 + c] - sp[v * 3 + c]; mn[v * 3 + c] = d.fn[k * 3 + c] / 127 - sn[v * 3 + c]; } });
+  d.fi.forEach((v, k) => { for (let c = 0; c < 3; c++) { mp[v * 3 + c] = fp[k * 3 + c] - sp[v * 3 + c]; mn[v * 3 + c] = d.fn[k * 3 + c] / 63 - sn[v * 3 + c]; } });
   skin.morphAttributes.position = [F(mp, 3)]; skin.morphAttributes.normal = [F(mn, 3)]; skin.morphTargetsRelative = true;
   const tex = new THREE.Texture(im); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
   model = { meta, skin, rest, mark: d.c2, tex, pattern: pattern() };
@@ -108,7 +117,21 @@ export class Rikishi {
     this.skin = new THREE.SkinnedMesh(skin.clone(), new THREE.MeshStandardMaterial({ map: tex, color: tone, roughness: 0.52 }));
     this.wear2 = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ map: pattern, vertexColors: true, roughness: 0.5 }));
     for (const x of [this.skin, this.wear2]) { x.bind(skeleton, new THREE.Matrix4()); x.castShadow = x.receiveShadow = true; x.frustumCulled = false; this.body.add(x); }
-    this.full = this.skin.geometry.index.count;
+    // 自分の目線用の腕。二の腕だけを後ろへ長く伸ばし、付け根がカメラの後ろに隠れるようにする
+    const ag = skin.clone(), pos = ag.attributes.position, nor = ag.attributes.normal, sj = ag.attributes.skinIndex, v = V(), nv = V();
+    ag.setIndex(new THREE.BufferAttribute(skin.index.array.slice(meta.armStart), 1));
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i); const s = v.x > 0 ? 'L' : 'R', keep = ['fa' + s, 'ft' + s, 'hand' + s].map(n => meta.bones.indexOf(n)), u = meta.bones.indexOf('ua' + s);
+      for (let c = 0; c < 4; c++) if (!keep.includes(sj.getComponent(i, c))) sj.setComponent(i, c, u);
+      const ax = J['ua' + s].clone().sub(J['fa' + s]).normalize(), t = v.clone().sub(J['fa' + s]).dot(ax) - 0.05;
+      if (t > 0) {
+        const mid = J['fa' + s].clone().addScaledVector(ax, t + 0.05); v.sub(mid).multiplyScalar(1 - 0.32 * Math.min(1, t / 0.12)).add(mid); // 手前は大きく写るので細めに
+        v.addScaledVector(ax, t * 11); pos.setXYZ(i, v.x, v.y, v.z);
+        nv.fromBufferAttribute(nor, i); nv.addScaledVector(ax, -nv.dot(ax) * 0.9).normalize(); nor.setXYZ(i, nv.x, nv.y, nv.z);
+      }
+    }
+    this.arms = new THREE.SkinnedMesh(ag, this.skin.material); this.arms.bind(skeleton, new THREE.Matrix4()); this.arms.castShadow = this.arms.receiveShadow = true; this.arms.frustumCulled = false; this.arms.visible = false;
+    this.body.add(this.arms);
   }
 
   tell(move, side, k, t) { // 癖。k は大きさ、t は秒
@@ -132,7 +155,8 @@ export class Rikishi {
     if (!this.skin) return;
     const p = this.p, b = this.breath, up = b * this.lift, at = this.at, J = this.J, fp = this.fp;
     this.skin.morphTargetInfluences[0] = 1 - Math.min(1, Math.max(0, p.open));
-    this.wear2.visible = !fp; this.skin.geometry.setDrawRange(fp ? this.meta.armStart : 0, fp ? this.full - this.meta.armStart : Infinity);
+    this.arms.morphTargetInfluences[0] = this.skin.morphTargetInfluences[0];
+    this.wear2.visible = this.skin.visible = !fp; this.arms.visible = fp;
 
     // 背骨。腰、腹、胸の順に少しずつ前へ曲げる
     const pitch = p.pitch - b * 0.08, spin = (n, from, rx, sx = 1, sy = 1, sz = 1, ry = 0) => {
@@ -162,7 +186,6 @@ export class Rikishi {
       const hand = V(k * p.hx, k > 0 ? p.hyL : p.hyR, p.hz);
       let sh0 = J['ua' + s].clone().sub(J.chest).applyMatrix4(at.chest); sh0.y += up * 0.6;
       const reach = hand.clone().sub(sh0), far = reach.length(); sh0.addScaledVector(reach.normalize(), Math.min(0.075, Math.max(0, far - 0.42) * 0.4));
-      if (fp) sh0 = V(k * 0.44, 0.53 + up, p.hz - 0.36);
       const cl = spin('clav' + s, 'chest', pitch * 1.12), cp = V().setFromMatrixPosition(cl), rest = J['ua' + s].clone().sub(J['clav' + s]).transformDirection(at.chest);
       qh.setFromUnitVectors(rest, sh0.clone().sub(cp).normalize()); m.makeRotationFromQuaternion(qh); cl.setPosition(0, 0, 0).premultiply(m).setPosition(cp);
       // 手の向き：土につく時は指の付け根が下、突く時は手のひらが前
@@ -170,10 +193,14 @@ export class Rikishi {
       qp.setFromRotationMatrix(frame(V(), V(-k * 0.25, 0.92, 0.42), V(0, 0.3, -1)));
       const q = qf.clone().slerp(qp, p.palm);
       const f = V(0, 1, 0).applyQuaternion(q), wrist = hand.clone().addScaledVector(f, -d.hand * (1 - p.hang) * 0.85);
-      const elbow = ik(sh0, wrist, d.ua, d.fa, V(k * 0.9, -0.35, -0.45)), bend = elbow.clone().sub(sh0.clone().lerp(wrist, 0.5));
+      let elbow;
+      if (fp) { // 腕は、こぶしからカメラのすぐ下へ向かって伸びる
+        const eye = V(k * 0.36, 0.78 + up, -0.74), fd = eye.clone().sub(wrist).normalize().add(V(k * 0.10, 0.34, 0)).normalize();
+        elbow = wrist.clone().addScaledVector(fd, d.fa); sh0 = elbow.clone().addScaledVector(eye.sub(elbow).normalize(), d.ua);
+      } else elbow = ik(sh0, wrist, d.ua, d.fa, V(k * 0.9, -0.35, -0.45));
+      const bend = elbow.clone().sub(sh0.clone().lerp(wrist, 0.5));
       const fa = wrist.clone().sub(elbow), ua = elbow.clone().sub(sh0);
       frame(sh0, ua, bend, at['ua' + s]);
-      if (fp) { at['ua' + s].scale(V(0.8, 3, 0.8)); const o = elbow.clone().addScaledVector(ua, -3); at['ua' + s].setPosition(o); }
       frame(elbow, fa, bend, at['fa' + s]);
       qh.setFromRotationMatrix(m.multiplyMatrices(at['fa' + s], d.handRel)); q.slerp(qh, p.hang);
       at['hand' + s].compose(wrist, q, one);

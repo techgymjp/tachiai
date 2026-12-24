@@ -281,21 +281,31 @@ q = {k: np.concatenate(v) for k, v in part.items()}
 
 def top4(w):
     o = np.argsort(-w, 1)[:, :4]; v = np.take_along_axis(w, o, 1); v /= v.sum(1, keepdims=True); r = np.round(v * 255).astype(int); r[:, 0] += 255 - r.sum(1); return o.astype(np.uint8), r.astype(np.uint8)
+# 通信で縮みやすい並べ方：点を使う順に並べ替え、となりとの差をとり、上位と下位のバイトを分ける
+def reorder(I, *arrs):
+    I = np.asarray(I).reshape(-1); u, first, inv_ = np.unique(I, return_index=True, return_inverse=True); rank = np.empty(len(u), int); rank[np.argsort(first)] = np.arange(len(u))
+    old = u[np.argsort(first)]; return rank[inv_.reshape(-1)], old
 buf = bytearray(); head_ = {}
-def put(k, a):
-    while len(buf) % 4: buf.append(0)
-    head_[k] = [len(buf), a.size, a.dtype.str]; buf.extend(a.tobytes())
-KP = 32767 / 1.0; pq = lambda P: np.round((P - [0, .95, 0]) * KP).astype(np.int16); n8 = lambda n: np.round(np.clip(n, -1, 1) * 127).astype(np.int8)
-vi = key[:, 0]; ji, wi = top4(w[vi])
-put('p', pq(V[vi])); put('n', n8(N[vi])); put('uv', np.round(np.clip(VT[key[:, 1]], 0, 1) * 65535).astype(np.uint16)); put('j', ji); put('w', wi); put('i', inv.astype(np.uint16))
-dm = np.nonzero(np.linalg.norm(fist[vi] - V[vi], axis=1) > 1e-4)[0]; put('fi', dm.astype(np.uint16)); put('fp', pq(fist[vi][dm])); put('fn', n8(Nf[vi][dm]))
-jq, wq = top4(q['w']); put('p2', pq(q['p'])); put('n2', n8(q['n'])); put('c2', np.round(np.clip(q['c'], -1, 1) * 127).astype(np.int8)); put('uv2', np.round(np.clip(q['uv'] % 1.0001, 0, 1) * 65535).astype(np.uint16)); put('j2', jq); put('w2', wq); put('i2', q['i'].astype(np.uint16).reshape(-1))
+def put(k, a, c, index=False):
+    a = np.asarray(a).astype(np.int64)
+    if index: # これまでに出た最大の番号+1 からの差
+        a = a.reshape(-1); top = np.r_[0, np.maximum.accumulate(a)[:-1] + 1]; d = top - a
+    else:
+        a = a.reshape(-1, c); d = np.diff(a, axis=0, prepend=np.zeros((1, c), int)).T.reshape(-1)
+    z = np.where(d >= 0, d * 2, -d * 2 - 1); two = bool(z.max() > 255); assert z.max() < 65536
+    head_[k] = [len(buf), len(z), 1 if index else c, int(two), int(index)]; buf.extend((z & 255).astype(np.uint8).tobytes())
+    if two: buf.extend((z >> 8).astype(np.uint8).tobytes())
+KP = 5000; pq = lambda P: np.round((P - [0, .95, 0]) * KP); n8 = lambda n: np.round(np.clip(n, -1, 1) * 63); uq = lambda u: np.round(np.clip(u, 0, 1) * 8191)
+I1, old = reorder(inv); vi = key[old, 0]; ji, wi = top4(w[vi])
+put('p', pq(V[vi]), 3); put('n', n8(N[vi]), 3); put('uv', uq(VT[key[old, 1]]), 2); put('j', ji, 4); put('w', wi, 4); put('i', I1, 1, True)
+dm = np.nonzero(np.linalg.norm(fist[vi] - V[vi], axis=1) > 3e-4)[0]; put('fi', dm, 1); put('fp', pq(fist[vi][dm]), 3); put('fn', n8(Nf[vi][dm]), 3)
+I2, o2 = reorder(q['i']); jq, wq = top4(q['w'][o2]); put('p2', pq(q['p'][o2]), 3); put('n2', n8(q['n'][o2]), 3); put('c2', np.round(np.clip(q['c'][o2], -1, 1) * 127), 3); put('uv2', uq(q['uv'][o2] % 1.0001), 2); put('j2', jq, 4); put('w2', wq, 4); put('i2', I2, 1, True)
 meta = dict(bones=BONES, joint={k: np.round(v, 5).tolist() for k, v in joint.items()}, tip={s: np.round(B[f'finger3-1.{s}']['head'], 5).tolist() for s in 'LR'},
             hand={s: dict(f=np.round(h['f'], 4).tolist(), palm=np.round(h['palm'], 4).tolist(), len=round(h['len'], 4)) for s, h in HAND.items()}, armStart=armStart, data=head_)
 j = json.dumps(meta).encode(); j += b' ' * (-len(j) % 4)
 os.makedirs(f'{ROOT}/models', exist_ok=True)
 open(f'{ROOT}/models/rikishi.bin', 'wb').write(np.uint32(len(j)).tobytes() + j + bytes(buf))
-print('verts', len(vi), cnt, 'tris', len(T), len(q['i']), 'bytes', len(buf), {k: np.round(v, 3).tolist() for k, v in joint.items() if k[-1] != 'R'}, HAND['L'], 'er', er)
+import gzip; print('gz', len(gzip.compress(bytes(buf), 9)), 'verts', len(vi), cnt, 'tris', len(T), len(q['i']), 'bytes', len(buf), {k: np.round(v, 3).tolist() for k, v in joint.items() if k[-1] != 'R'}, HAND['L'], 'er', er)
 if len(sys.argv) > 1:
     from preview import render
     AP = np.concatenate([V, q['p']]); AF = np.concatenate([F, q['i'] + len(V)])

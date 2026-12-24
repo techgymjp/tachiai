@@ -20,7 +20,7 @@ const secs = () => performance.now() / 1000;
 // ---------- 言葉 ----------
 let lang = store.get('lang'), T;
 if (!LANGS[lang]) lang = detect(navigator.languages ?? [navigator.language ?? 'en']);
-let loaded = false;
+let loaded = false, want = false; // want: 読み込み中に「土俵へ」が押された
 function setLang(l) {
   lang = l; T = texts(l);
   document.documentElement.lang = l;
@@ -28,7 +28,7 @@ function setLang(l) {
   document.title = T.title;
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
   document.querySelectorAll('[data-beats]').forEach(e => { e.textContent = T.beats.replace('{m}', T[e.dataset.beats]); });
-  $('startText').textContent = loaded ? T.start : T.loading;
+  $('startText').textContent = want ? T.loading : T.start;
 }
 for (const [k, [name]] of Object.entries(LANGS)) $('lang').add(new Option(name, k));
 setLang(lang); $('lang').value = lang;
@@ -415,7 +415,9 @@ $('start').onclick = () => {
   if (!store.get('read3')) { $('helpClose').textContent = T.start; S.first = true; $('help').hidden = false; $('help').scrollTop = 0; return; } // 初めての人には、先に遊び方を見せる
   enter();
 };
-function enter() { document.body.dataset.screen = 'play';
+function enter() {
+  if (!loaded) { want = true; document.body.dataset.wait = 1; $('startText').textContent = T.loading; return; } // 残りの読み込みが済みしだい始める
+  document.body.dataset.screen = 'play';
   resetBodies(); toReady(T.hint);
   snd.ki(1); snd.ki(1, 0.62); // 拍子木は土俵に上がる時だけ。立ち合いの合図にはしない
 }
@@ -439,12 +441,15 @@ $('share').onclick = async () => {
 // ---------- 始まる前の準備（音、描画、文字） ----------
 resetBodies(); mode('title');
 requestAnimationFrame(frame);
+const part = { snd: 0, body: 0 }, progress = (k, v) => { part[k] = v; $('bar').style.transform = `scaleX(${part.snd * 0.6 + part.body * 0.4})`; };
+const body = () => loadRikishi('models/rikishi.bin', touch ? 'img/skin_s.webp' : 'img/skin.webp');
 await Promise.all([
-  snd.prepare(p => { $('bar').style.transform = `scaleX(${p})`; }).catch(e => console.warn('音の準備に失敗', e)),
+  body().catch(body).then(() => { me.dress(); op.dress(); progress('body', 1); }), // 通信が切れたら、1回だけやり直す
   st.loadCrowd('img/crowd.webp'),
-  loadRikishi('models/rikishi.bin', touch ? 'img/skin_s.webp' : 'img/skin.webp').then(() => { me.dress(); op.dress(); }),
+  snd.prepare(p => progress('snd', p)).catch(e => console.warn('音の準備に失敗', e)),
   document.fonts.load('20px Boku', '待').catch(() => {}),
 ]);
 st.burst(0, -4, 0, 1, 0, 0); // 砂の描画も先に済ませ、衝撃の瞬間に引っかからないようにする
-loaded = true; $('start').disabled = false; $('startText').textContent = T.start; $('bar').style.transform = 'scaleX(1)';
+loaded = true; delete document.body.dataset.wait; document.body.dataset.ready = 1; $('startText').textContent = T.start;
+if (want) { want = false; enter(); }
 window.tachiai = { S, CFG, snd }; // 調整と確認用

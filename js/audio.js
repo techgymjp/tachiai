@@ -12,7 +12,8 @@ export class Sound {
     await Promise.all(FILES.map(async (f) => {
       try {
         const data = await (await fetch(`sounds/${f}.mp3`)).arrayBuffer();
-        this.b[f] = await new Promise((ok, ng) => x.decodeAudioData(data, ok, ng));
+        // 返事が来ない端末でも待ち続けない（遅れて届いた音は、そのあとから鳴る）
+        await Promise.race([new Promise((ok, ng) => x.decodeAudioData(data, b => { this.b[f] = b; ok(); }, ng)), new Promise(ok => setTimeout(ok, 5000))]);
       } catch (e) { console.warn('音を読み込めませんでした', f, e); }
       progress(++n / FILES.length);
     }));
