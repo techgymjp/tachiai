@@ -34,11 +34,13 @@
 <section id="result" aria-live="polite" hidden>
   <p id="rWin"></p>
   <p id="rHow"></p>
+  <p id="rMoves"></p>
   <p id="rGap"><span data-t="gap"></span><b id="rNum" dir="ltr"></b><span id="rSide"></span></p>
   <p id="rBest"></p>
   <div class="menu row"><button id="share" class="main" data-t="share"></button><button id="home" data-t="back"></button></div>
 </section>
 
+<div id="tip" aria-live="polite" hidden><p id="tipSaw"></p><p id="tipAns"></p></div>
 <p id="hint"></p>
 <div id="pads" aria-hidden="true">
   <div class="pad" data-side="left"><kbd>F</kbd></div>
@@ -48,7 +50,13 @@
 <section id="help" hidden>
   <div class="sheet">
     <h2 data-t="help"></h2>
-    <ol><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3"></li><li data-t="h4"></li></ol>
+    <ol><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3b"></li></ol>
+    <div class="moves">
+      <div><h3 data-t="atari"></h3><p data-t="howA"></p><p class="b" data-beats="uke"></p><p class="t" data-t="tellU"></p></div>
+      <div><h3 data-t="henka"></h3><p data-t="howH"></p><p class="b" data-beats="atari"></p><p class="t" data-t="tellA"></p></div>
+      <div><h3 data-t="uke"></h3><p data-t="howU"></p><p class="b" data-beats="henka"></p><p class="t" data-t="tellH"></p></div>
+    </div>
+    <p data-t="h4"></p><p data-t="foul"></p>
     <p data-t="h5"></p>
     <p class="pc" data-t="pc"></p>
     <p class="note" data-t="note"></p>

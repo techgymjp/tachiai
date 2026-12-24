@@ -7,7 +7,7 @@ export function makeBreaths(start, cfg, rnd = Math.random) {
   const list = [];
   let t = start + cfg.settle;
   for (let i = 0; i < n; i++) {
-    const inhale = pick(cfg.inhale, rnd), hold = pick(cfg.hold, rnd);
+    const inhale = pick(cfg.inhale, rnd), hold = pick(rnd() < cfg.longHold ? cfg.longHoldTime : cfg.hold, rnd);
     const exhale = pick(cfg.exhale, rnd), rest = pick(cfg.rest, rnd);
     const b = { t0: t, top: t + inhale, out: t + inhale + hold, end: t + inhale + hold + exhale };
     list.push(b);
@@ -50,4 +50,25 @@ export function judge(t, list, cfg) {
   else if (err < 0) kind = -err <= cfg.goodEarly ? 'good' : 'early';
   else kind = err <= cfg.goodLate ? 'good' : 'late';
   return { kind, err };
+}
+
+// ---- 読み合い ----
+export const MOVES = ['atari', 'henka', 'uke'];                       // 当たる・変わる・受ける
+export const BEATS = { atari: 'uke', uke: 'henka', henka: 'atari' };  // それぞれが勝つ相手
+export const ANSWER = { uke: 'atari', henka: 'uke', atari: 'henka' }; // 相手の立ち方への正解
+
+// 勝敗。同じ立ち方なら、呼吸のずれが小さいほうが勝つ
+export function resolve(me, foe, err, foeErr) {
+  if (BEATS[me] === foe) return true;
+  if (BEATS[foe] === me) return false;
+  return Math.abs(err) <= foeErr;
+}
+
+// 次の相手。streak は今の連勝数
+export function makeFoe(streak, cfg, rnd = Math.random) {
+  const move = MOVES[Math.floor(rnd() * 3)];
+  let show = null;
+  if (streak >= cfg.feintFrom && rnd() < cfg.feintRate) show = MOVES[(MOVES.indexOf(move) + 1 + Math.floor(rnd() * 2)) % 3];
+  const err = Math.max(0.03, cfg.foeErr[0] + (cfg.foeErr[1] - cfg.foeErr[0]) * rnd() - streak * cfg.foeErrStep);
+  return { move, feint: show, side: rnd() < 0.5 ? -1 : 1, tell: Math.max(cfg.tellMin, cfg.tell - streak * cfg.tellStep), err };
 }

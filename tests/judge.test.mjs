@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CFG } from '../js/config.js';
-import { makeBreaths, breathAt, judge } from '../js/judge.js';
+import { makeBreaths, breathAt, judge, resolve, makeFoe, MOVES, ANSWER } from '../js/judge.js';
 
 const J = { ...CFG.judge, aun: 0.06, goodEarly: 0.16, goodLate: 0.18, lateMax: 0.6, offset: 0 };
 const list = [{ end: 10 }, { end: 14 }];
@@ -30,4 +30,22 @@ test('呼吸は順に並び、吐ききりで0になる', () => {
       assert.ok(breathAt(b, b[k].end - 0.1, CFG.breath).v > 0.02);
     }
   }
+});
+
+test('三すくみ：正解なら必ず勝ち、逆なら必ず負け、同じならずれで決まる', () => {
+  for (const foe of MOVES) {
+    const ok = ANSWER[foe], ng = MOVES.find(m => m !== ok && m !== foe);
+    assert.equal(resolve(ok, foe, 9, 0), true); assert.equal(resolve(ng, foe, 0, 9), false);
+    assert.equal(resolve(foe, foe, -0.05, 0.1), true); assert.equal(resolve(foe, foe, 0.15, 0.1), false);
+  }
+  assert.equal(resolve('henka', 'atari', 0, 0), true);
+});
+test('連勝すると癖が小さくなり、だましは決めた連勝数から', () => {
+  const seen = new Set(); let feints = 0;
+  for (let i = 0; i < 600; i++) {
+    const a = makeFoe(0, CFG.read), b = makeFoe(9, CFG.read);
+    seen.add(a.move); assert.equal(a.feint, null); assert.ok(b.tell < a.tell && b.tell >= CFG.read.tellMin);
+    if (b.feint) { feints++; assert.notEqual(b.feint, b.move); }
+  }
+  assert.equal(seen.size, 3); assert.ok(feints > 100);
 });

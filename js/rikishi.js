@@ -11,6 +11,10 @@ export const POSES = {
   ready:  { py: 0.50, pz: -0.26, pitch: 0.72, head: 0.02, hx: 0.40, hyL: 0.52, hyR: 0.52, hz: 0.26, fx: 0.40, fzL: -0.14, fzR: -0.14, fyL: 0, fyR: 0, knee: 1.1 },
   set:    { py: 0.53, pz: -0.34, pitch: 1.12, head: -0.12, hx: 0.27, hyL: 0.075, hyR: 0.075, hz: 0.38, fx: 0.38, fzL: -0.26, fzR: -0.30, fyL: 0, fyR: 0, knee: 1.0 },
   fpDown: { py: 0.53, pz: -0.34, pitch: 1.12, head: -0.12, hx: 0.27, hyL: 0.075, hyR: 0.075, hz: 0.55, fx: 0.38, fzL: -0.26, fzR: -0.30, fyL: 0, fyR: 0, knee: 1.0 }, // 自分の目線での両手つき
+  uke:    { py: 0.56, pz: -0.20, pitch: 0.42, head: 0.0, hx: 0.40, hyL: 0.80, hyR: 0.80, hz: 0.44, fx: 0.46, fzL: 0.04, fzR: -0.20, fyL: 0, fyR: 0, knee: 1.1 },
+  dodge:  { py: 0.72, pz: -0.08, pitch: 0.42, head: 0.05, hx: 0.34, hyL: 1.16, hyR: 1.02, hz: 0.52, fx: 0.36, fzL: 0.16, fzR: -0.22, fyL: 0.02, fyR: 0, knee: 0.7 },
+  slap:   { py: 0.68, pz: 0.0, pitch: 0.66, head: 0.15, hx: 0.22, hyL: 0.62, hyR: 0.70, hz: 0.72, fx: 0.38, fzL: 0.20, fzR: -0.30, fyL: 0, fyR: 0, knee: 0.8 },
+  dive:   { py: 0.62, pz: -0.05, pitch: 0.55, head: -0.1, hx: 0.42, hyL: 1.10, hyR: 1.10, hz: 0.62, fx: 0.28, fzL: -0.12, fzR: -0.34, fyL: 0.06, fyR: 0.02, knee: 0.4 },
   charge: { py: 0.64, pz: -0.10, pitch: 0.98, head: 0.05, hx: 0.24, hyL: 0.86, hyR: 0.92, hz: 0.74, fx: 0.30, fzL: 0.16, fzR: -0.58, fyL: 0, fyR: 0.03, knee: 0.5 },
   push:   { py: 0.66, pz: 0.02, pitch: 0.62, head: 0.0, hx: 0.23, hyL: 1.02, hyR: 1.05, hz: 0.88, fx: 0.32, fzL: 0.28, fzR: -0.42, fyL: 0, fyR: 0, knee: 0.7 },
   pushed: { py: 0.74, pz: -0.08, pitch: 0.02, head: 0.25, hx: 0.44, hyL: 0.96, hyR: 0.90, hz: 0.42, fx: 0.33, fzL: 0.22, fzR: -0.24, fyL: 0, fyR: 0, knee: 0.7 },
@@ -104,6 +108,7 @@ export class Rikishi {
     // 頭
     this.head = new THREE.Group(); this.torso.add(this.head);
     const h = this.head;
+    this.eyes = new THREE.Group(); h.add(this.eyes);
     add(h, ball, this.skin, [0, 0.13, 0.02], [0.138, 0.158, 0.148]);
     add(h, ball, this.skin, [0, 0.055, 0.035], [0.142, 0.1, 0.132]);
     add(h, ball, this.hair, [0, 0.175, -0.022], [0.15, 0.137, 0.15]);
@@ -115,7 +120,7 @@ export class Rikishi {
       add(h, ball, this.skin, [s * 0.146, 0.115, 0.0], [0.022, 0.042, 0.03]);          // 耳
       add(h, ball, this.skin, [s * 0.078, 0.062, 0.115], [0.055, 0.05, 0.045]);         // ほお
       add(h, ball, white, [s * 0.053, 0.13, 0.147], [0.026, 0.0165, 0.016]);
-      add(h, ball, dark, [s * 0.05, 0.13, 0.159], [0.0125, 0.0145, 0.007]);
+      add(this.eyes, ball, dark, [s * 0.05, 0.13, 0.159], [0.0135, 0.0152, 0.008]);
       add(h, new THREE.CapsuleGeometry(0.0085, 0.042, 4, 8), this.hair, [s * 0.056, 0.166, 0.156], null, [0, s * 0.3, Math.PI / 2 + s * 0.24]);
     }
     add(h, ball, this.skin, [0, 0.092, 0.168], [0.027, 0.023, 0.026]);
@@ -145,12 +150,22 @@ export class Rikishi {
       parent.add(m);
     }
     this.p = { ...POSES.ready };
+    this.heel = 0.25; this.eye = 0; this.turn = 0; // かかとの浮き、目の向き、顔の向き（癖に使う）
     this.breath = 0;
     this.lift = 0.08;
     this.fp = false; // 自分の目線（腕だけを見せる）
   }
 
-  snap(name) { Object.assign(this.p, POSES[name]); this.body.rotation.set(0, 0, 0); this.body.position.set(0, 0, 0); }
+  tell(move, side, k, t) { // 癖。k は大きさ、t は秒
+    const p = { ...POSES.set }; let heel = 0.22, eye = 0, turn = 0;
+    if (move === 'atari') { p.pz += 0.13 * k; p.pitch += 0.13 * k; p.py += 0.035 * k; p.head += 0.06 * k; heel += 0.6 * k; }
+    if (move === 'uke') { p.pz -= 0.13 * k; p.py -= 0.06 * k; p.pitch -= 0.24 * k; heel = 0.22 * (1 - Math.min(1, k)); }
+    if (move === 'henka') { const c = t % 1.5; if (c > 0.35 && c < 1.0) { eye = side; turn = side * 0.17 * k; } }
+    return { p, heel, eye, turn };
+  }
+  wear(a, u) { this.heel += (a.heel - this.heel) * u; this.eye += (a.eye - this.eye) * Math.min(1, u * 3); this.turn += (a.turn - this.turn) * u; }
+
+  snap(name) { Object.assign(this.p, POSES[name]); this.body.rotation.set(0, 0, 0); this.body.position.set(0, 0, 0); this.heel = 0.1; this.eye = this.turn = 0; }
 
   // 目標の姿勢へ寄せる。k が大きいほど素早い（最初のコマから大きく動く）
   toward(target, k, dt) {
@@ -164,7 +179,8 @@ export class Rikishi {
     this.torso.rotation.x = p.pitch - b * 0.09;
     this.trunk.scale.set(1 + b * 0.05, 1 + b * 0.025, 1 + b * 0.075);
     this.head.position.set(0, 0.64 + up * 0.25, 0.03);
-    this.head.rotation.x = p.head - p.pitch + b * 0.03;
+    this.head.rotation.set(p.head - p.pitch + b * 0.03, this.turn, 0, 'XYZ');
+    this.eyes.position.x = this.eye * 0.0165;
     this.torso.updateMatrix();
     const { ua, fa, th, sh } = this.L;
     this.torso.visible = !this.fp;
@@ -188,7 +204,8 @@ export class Rikishi {
       limb(l.thigh, hip, knee); limb(l.shin, knee, ank);
       l.foot.position.set(ank.x, ank.y - 0.085, ank.z);
       l.foot.rotation.y = s * Math.min(0.75, p.knee * 0.6);
-      l.foot.rotation.x = -(s > 0 ? p.fyL : p.fyR) * 1.6;
+      l.foot.rotation.x = -(s > 0 ? p.fyL : p.fyR) * 1.6 + this.heel * 0.75; // つま先を軸に、かかとを上げる
+      l.foot.position.y += this.heel * 0.085; l.foot.position.z += this.heel * 0.02;
     }
   }
 }

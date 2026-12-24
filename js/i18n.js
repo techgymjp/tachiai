@@ -1,3 +1,4 @@
+import { MOVE_KEYS, MOVE_TEXT } from './i18n_moves.js';
 // 20言語の文言。順番は KEYS と同じ。{n} には秒数が入る。
 export const KEYS = ['title', 'start', 'help', 'loading', 'hint', 'again', 'sync', 'win', 'lose', 'aun', 'good', 'beaten', 'froze', 'matta',
   'gap', 'sec', 'early', 'late', 'best', 'share', 'copied', 'back', 'h1', 'h2', 'h3', 'h4', 'h5', 'pc', 'note', 'shareText'];
@@ -216,4 +217,4 @@ export function detect(prefs) { // 端末の言語から選ぶ。無ければ英
   }
   return 'en';
 }
-export const texts = (lang) => Object.fromEntries(KEYS.map((k, i) => [k, LANGS[lang][1][i]]));
+export const texts = (lang) => Object.fromEntries([...KEYS.map((k, i) => [k, LANGS[lang][1][i]]), ...MOVE_KEYS.map((k, i) => [k, MOVE_TEXT[lang][i]])]);

@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.min.js';
 import { CFG } from './config.js';
-import { makeBreaths, breathAt, judge } from './judge.js';
+import { makeBreaths, breathAt, judge, resolve, makeFoe, ANSWER } from './judge.js';
 import { Rikishi, POSES as P } from './rikishi.js';
 import { makeStage } from './stage.js';
 import { Sound } from './audio.js';
@@ -27,6 +27,7 @@ function setLang(l) {
   document.documentElement.dir = RTL.includes(l) ? 'rtl' : 'ltr';
   document.title = T.title;
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
+  document.querySelectorAll('[data-beats]').forEach(e => { e.textContent = T.beats.replace('{m}', T[e.dataset.beats]); });
   $('startText').textContent = loaded ? T.start : T.loading;
 }
 for (const [k, [name]] of Object.entries(LANGS)) $('lang').add(new Option(name, k));
@@ -46,25 +47,31 @@ const snd = new Sound(CFG.sound);
 // mode: title / ready / set（両手をついた）/ matta / clash / result
 const S = { mode: 'title', breaths: [], up: {}, slow: 1, slowUntil: 0, shake: 0, mood: 'calm', moodAt: 0, t: 0 };
 const held = { left: false, right: false };
+let streak = 0, topStreak = +store.get('streak') || 0;
 let best = parseFloat(store.get('best')); if (!(best >= 0)) best = null;
 
 function mode(m) { S.mode = m; S.t = 0; document.body.dataset.mode = m; }
 function word(w) { const e = $('word'); e.textContent = w; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
 function resetBodies() {
+  resetPlaces(); S.foe = makeFoe(streak, CFG.read); S.mattas = 0; S.foul = false;
+}
+function resetPlaces() {
   for (const r of [me, op]) { r.snap('ready'); r.breath = 0; }
   me.root.position.set(0, 0, CFG.move.start); op.root.position.set(0, 0, -CFG.move.start);
-  S.cam = null;
+  me.root.rotation.y = Math.PI; op.root.rotation.y = 0;
+  S.z0 = 0; S.cam = null;
 }
 function mood(m) { S.mood = m; S.moodAt = secs(); } // 客席の気分
 function buzz(ms) { if (ms && touch) navigator.vibrate?.(ms); }
 function toReady(msg) {
-  mode('ready'); S.up = {}; S.kind = null; me.fp = true; S.cam = null;
+  mode('ready'); S.up = {}; S.kind = null; S.fin = null; me.fp = true; me.root.position.x = 0; S.cam = null;
   $('hint').textContent = msg;
   snd.crowd(1, 0.8); mood('calm');
 }
 
 function press(side) {
   if (S.mode === 'title' || held[side]) return;
+  if (S.mode === 'review') { showResult(); return; } // 癖の見直しは、押せば飛ばせる
   if (S.mode === 'result') { $('result').hidden = true; snd.hushVoices(); resetBodies(); toReady(T.hint); } // 片手をついたら、すぐ次の1番へ
   held[side] = true; pad(side);
   const both = held.left && held.right, p = CFG.press;
@@ -80,7 +87,7 @@ function rearm() { if (held.left && held.right) trySet(); } // やり直しの�
 function trySet() {
   if (S.mode !== 'ready') return;
   snd.hushVoices(); snd.crowd(0, CFG.sound.hushTime); mood('hush');
-  mode('set'); S.up = {}; S.kind = null; S.err = null;
+  mode('set'); S.up = {}; S.kind = null; S.err = null; S.me = null; S.side = 1;
   S.breaths = makeBreaths(secs(), CFG.breath);
 }
 
@@ -92,71 +99,126 @@ function release(side, time) {
   if (S.mode === 'set') {
     S.up[side] = time;
     if (S.up.left !== undefined && S.up.right !== undefined) stand();
-  } else if (S.mode === 'clash' && S.kind === 'late' && !S.hit && S.err === null) {
-    S.up[side] = time; // 相手が先に立ったあとで離した
-    if (S.up.left !== undefined && S.up.right !== undefined) S.err = judge((S.up.left + S.up.right) / 2, S.breaths, CFG.judge).err;
+  } else if (S.mode === 'clash' && S.waiting) { // 相手が先に立った：「受ける」しか間に合わない
+    S.up[side] = time;
+    const { left, right } = S.up;
+    if (left !== undefined && right !== undefined) receive((left + right) / 2, Math.abs(left - right));
   }
 }
+
+// 両方そろって離した：当たる
 function stand() {
   const { left, right } = S.up;
-  if (Math.abs(left - right) > CFG.judge.sync) return misfire();
-  const r = judge((left + right) / 2, S.breaths, CFG.judge);
-  if (r.kind === 'early') {
-    mode('matta'); me.fp = false; S.cam = null; snd.kick(); snd.breath(null); snd.crowd(0.9, 0.5); snd.voice('gasp', 0.7, { at: 0.12 }); mood('lean');
-    S.err = r.err; S.stop = false;
-    return;
+  if (Math.abs(left - right) > CFG.judge.sync) return sidestep(left < right ? 'left' : 'right');
+  go('atari', judge((left + right) / 2, S.breaths, CFG.judge));
+}
+// 片方だけ先に離した：離した側へ変わる
+function sidestep(side) { S.side = side === 'left' ? -1 : 1; go('henka', judge(S.up[side], S.breaths, CFG.judge)); }
+
+function go(move, j) {
+  S.err = j.err;
+  if (j.kind === 'early') {
+    S.mattas++; S.foul = S.mattas >= CFG.read.mattaMax;
+    mode('matta'); me.fp = false; S.cam = null; me.root.position.x = 0; snd.kick(); snd.breath(null); snd.crowd(0.9, 0.5); snd.voice('gasp', 0.7, { at: 0.12 }); mood('lean');
+    S.stop = false; return;
   }
-  launch(r.kind, r.err);
+  // 息に遅れたら、立ち方によらず相手に当たられて負け
+  if (j.kind === 'late') return begin(move, 'atari', false, 'late', CFG.move.oppChargeTime);
+  begin(move, S.foe.move, resolve(move, S.foe.move, j.err, S.foe.err), j.kind, move === 'atari' && S.foe.move === 'atari' ? CFG.move.chargeTime : 0.27);
 }
-function launch(kind, err) {
-  mode('clash'); S.kind = kind; S.err = err; S.hit = false; S.done = false;
-  S.dur = kind === 'late' ? CFG.move.oppChargeTime : CFG.move.chargeTime;
-  snd.breath(null); snd.kick();
+// 相手が先に立つ。離すまで（または間に合わなくなるまで）待つ
+function foeGoes() {
+  begin(null, S.foe.move, false, 'froze', CFG.read.windows[S.foe.move]);
+  S.waiting = true; S.err = null; S.foeAt = secs();
 }
-function misfire() { snd.breath(null); toReady(T.sync); }
+function receive(t, gap) {
+  const foe = S.foe.move; S.waiting = false; S.me = 'uke'; S.err = t - (S.foeAt + CFG.read.ukeWait);
+  S.win = gap <= CFG.read.ukeSync && resolve('uke', foe, S.err, S.foe.err + 0.05);
+  S.kind = S.win ? 'good' : 'beaten'; S.fin = S.win ? 'push' : 'pushed';
+  if (foe !== 'atari') { S.t = 0; S.dur = 0.3; S.from = [me.root.position.clone(), op.root.position.clone()]; aim(); }
+  snd.kick();
+}
+function begin(move, foe, win, kind, dur) {
+  mode('clash'); Object.assign(S, { me: move, op: foe, win, kind, dur, hit: false, done: false, waiting: false });
+  if (move === 'atari' && kind === 'aun' && win) S.kind = 'aun'; else S.kind = win ? 'good' : kind === 'late' || kind === 'froze' ? kind : 'beaten';
+  // 決まり方：押し出す / 押し出される / 相手が前へ落ちる / 自分が前へ落ちる
+  S.fin = win ? (move === 'henka' && foe === 'atari' ? 'foeFalls' : 'push') : (foe === 'henka' && move === 'atari' ? 'iFall' : 'pushed');
+  S.from = [me.root.position.clone(), op.root.position.clone()];
+  aim(); snd.breath(null); snd.kick();
+}
+// ぶつかる時の、両者の行き先
+function aim() {
+  const c = CFG.move.contact, st = CFG.move.start, gap = c * 2, m = S.me, f = S.op, a = new THREE.Vector3(0, 0, c), b = new THREE.Vector3(0, 0, -c), fx = S.foe.side * 0.72;
+  if (m === 'atari' && f === 'uke') { b.z = -st * 0.9; a.z = b.z + gap; }
+  if ((m === 'uke' || m === null) && f === 'atari') { a.z = st * 0.95; b.z = a.z - gap; }
+  if (m === 'atari' && f === 'henka') { a.z = 0.1; b.set(fx, 0, -0.35); }
+  if (m === 'henka' && f === 'atari') { b.z = -0.1; a.set(S.side * 0.72, 0, 0.35); }
+  if (m === 'henka' && f === 'uke') { a.set(S.side * 0.62, 0, 0.4); b.set(a.x, 0, a.z - gap); }
+  if (m === 'henka' && f === 'henka') { a.set(S.side * 0.4, 0, c); b.set(a.x, 0, -c); }
+  if (m === 'uke' && f === 'henka') { b.set(fx, 0, -0.5); a.set(fx, 0, b.z + gap); }
+  if (m === null && f === 'henka') { a.z = st; b.set(fx, 0, -0.1); }
+  if (m === null && f === 'uke') { a.z = st; b.z = -st * 0.8; }
+  S.to = [a, b];
+}
 function abort() { // 電話や通知などで指が切れた時は、負けにしない
   held.left = held.right = false; pad('left'); pad('right');
   if (S.mode === 'set') { snd.breath(null); toReady(T.hint); }
 }
 
 function impact() {
-  const c = CFG.impact, k = S.kind, z = (me.root.position.z + op.root.position.z) / 2;
-  S.hit = true; S.t = 0; me.fp = false; S.cam = null;
+  const c = CFG.impact, k = S.kind, fall = S.fin === 'iFall' || S.fin === 'foeFalls', x = (me.root.position.x + op.root.position.x) / 2, z = (me.root.position.z + op.root.position.z) / 2;
+  S.hit = true; S.t = 0; me.fp = false; S.cam = null; S.waiting = false;
   const [slow, time, shake, sand] = k === 'aun' ? [c.aunSlow, c.aunSlowTime, c.aunShake, c.aunSand]
-    : k === 'good' ? [c.goodSlow, c.goodSlowTime, c.goodShake, c.goodSand] : [c.lateSlow, c.lateSlowTime, c.lateShake, 70];
+    : fall ? [0.28, 0.5, 0.03, 50] : S.win ? [c.goodSlow, c.goodSlowTime, c.goodShake, c.goodSand] : [c.lateSlow, c.lateSlowTime, c.lateShake, 70];
   S.slow = slow; S.slowUntil = secs() + time; S.shake = calm ? shake * 0.2 : shake;
-  snd.impact(k === 'aun');
-  st.burst(0, 0.95, z, sand, k === 'aun' ? 3.4 : 2.4, 0.2);
-  S.ring = { z, t: 0, on: k !== 'late' };
+  if (fall) snd.play('fist_r', 0.7); else snd.impact(k === 'aun');
+  st.burst(x, 0.95, z, sand, k === 'aun' ? 3.4 : fall ? 1.4 : 2.4, 0.2);
+  S.ring = { z, t: 0, on: S.win && !fall };
   if (k === 'aun') { word(T.aun); snd.voice('burst', 0.45); }
-  else if (k === 'good') snd.voice('burst', 0.8);
-  else { snd.voice('gasp', 0.9); snd.voice('burst', 0.4, { at: 0.1 }); }
+  else if (S.win && !fall) snd.voice('burst', 0.8);
+  else { snd.voice('gasp', 0.9); if (!S.win) snd.voice('burst', 0.4, { at: 0.1 }); }
   mood('lean');
-  if (k !== 'late') { const [b, u] = k === 'aun' ? CFG.move.aunFly : CFG.move.goodFly; S.fly = { vz: -b, vy: u, y: 0, down: false }; }
+  if (S.fin === 'push') { const [b, u] = k === 'aun' ? CFG.move.aunFly : CFG.move.goodFly; S.fly = { vz: -b, vy: u, y: 0, down: false }; }
+  if (fall) S.drop = { v: 3.2, down: false, t: 0 };
+}
+
+// 負けた後、見落とした癖をもう一度見せる
+function review() {
+  mode('review'); resetPlaces(); me.root.visible = false; S.cam = null;
+  op.snap('set'); op.heel = 0.22; mood('hush'); snd.hushVoices(); snd.crowd(0.35, 0.5);
+  $('tipSaw').textContent = T['tell' + { atari: 'A', henka: 'H', uke: 'U' }[S.foe.move]];
+  $('tipAns').textContent = T.answer.replace('{m}', T[ANSWER[S.foe.move]]); $('tip').hidden = false;
+}
+function finish() { // 立ち方を読み違えた負けだけ、癖を見直す
+  const misread = !S.win && !S.foul && S.kind !== 'late' && S.me !== S.op;
+  if (misread) review(); else showResult();
 }
 
 function showResult() {
-  mode('result');
-  const win = S.kind !== 'late', n = S.err === null ? null : Math.abs(S.err).toFixed(2);
+  mode('result'); $('tip').hidden = true;
+  const win = S.win && !S.foul, n = S.err === null ? null : Math.abs(S.err).toFixed(2);
+  if (win) { streak++; if (streak > topStreak) { topStreak = streak; store.set('streak', streak); } }
+  const run = streak; if (!win) streak = 0;
   $('rWin').textContent = win ? T.win : T.lose;
-  $('rHow').textContent = win ? (S.kind === 'aun' ? T.aun : T.good) : n === null ? T.froze : T.beaten;
+  $('rHow').textContent = S.foul ? T.foul : win ? (S.kind === 'aun' ? T.aun : S.fin === 'foeFalls' ? T.hataki : T.good) : S.kind === 'froze' && S.op !== 'atari' ? T.froze : S.fin === 'iFall' ? T.hatakare : T.beaten;
+  $('rMoves').hidden = S.foul || S.kind === 'late' || !S.me;
+  $('rMoves').textContent = `${T.you} ${T[S.me] ?? ''} × ${T.foe} ${T[S.op] ?? ''}`;
   $('rGap').hidden = n === null;
   if (n !== null) {
     $('rNum').textContent = `${n} ${T.sec}`;
     $('rSide').textContent = +n === 0 ? '' : S.err < 0 ? T.early : T.late;
-    if (win && (best === null || +n < best)) { best = +n; store.set('best', n); }
+    if (win && S.me === 'atari' && (best === null || +n < best)) { best = +n; store.set('best', n); }
   }
-  $('rBest').textContent = best === null ? '' : `${T.best} ${best.toFixed(2)} ${T.sec}`;
+  $('rBest').textContent = [run ? T.streak.replace('{n}', run) : '', best === null ? '' : `${T.best} ${best.toFixed(2)} ${T.sec}`].filter(Boolean).join('　');
   $('share').textContent = T.share;
-  S.share = n === null ? `${T.froze}` : `${$('rHow').textContent}｜${T.shareText.replace('{n}', n)}`;
-  if (!win && n !== null) S.share = `${T.beaten}｜${T.gap} ${n} ${T.sec}`;
+  S.share = [$('rHow').textContent, run ? T.streak.replace('{n}', run) : '', n !== null && win ? T.shareText.replace('{n}', n) : ''].filter(Boolean).join('｜');
   $('result').hidden = false; $('hint').textContent = T.again;
   snd.crowd(1, 2);
 }
 function settled() { // 勝負が決まった瞬間。客席がいちばん沸く
   if (S.done) return; S.done = true;
-  const k = S.kind;
-  snd.voice('cheer', k === 'aun' ? 1 : k === 'good' ? 0.75 : 0.45); mood(k === 'late' ? 'polite' : 'cheer');
+  if (S.fin === 'foeFalls') { snd.hushVoices(); snd.crowd(0.12, 0.3); mood('hush'); return; } // 変わって勝つと、会場は静まり返る
+  snd.voice('cheer', S.kind === 'aun' ? 1 : S.win ? 0.75 : 0.45); mood(S.win ? 'cheer' : 'polite');
 }
 
 // ---------- 毎コマ ----------
@@ -185,7 +247,7 @@ function step(now, dt) {
   const idle = 0.5 - 0.5 * Math.cos(now * 1.7);
   if (S.mode === 'title' || S.mode === 'ready') {
     op.breath = idle; me.breath = idle * 0.6;
-    op.toward('ready', 9, dt);
+    op.toward('ready', 9, dt); op.wear({ heel: 0.1, eye: 0, turn: 0 }, 0.15);
     const up = CFG.press.lift + idle * 0.02;
     me.toward({ ...P.fpDown, hyL: held.left ? P.fpDown.hyL : up, hyR: held.right ? P.fpDown.hyR : up }, CFG.press.slam, dt);
     return;
@@ -194,13 +256,24 @@ function step(now, dt) {
     const b = breathAt(S.breaths, now - CFG.judge.offset, CFG.breath);
     op.breath = b.v; me.breath += (0.15 - me.breath) * 0.05;
     snd.breath(b);
-    op.toward('set', 6, dt);
-    // 先に離した側の手は、判定を待たずすぐに上げる
-    const { left, right } = S.up;
+    // 癖。だます相手は、最初の息のあいだだけ別の癖を見せる
+    const f = S.foe, fake = f.feint && S.breaths.length > 1 && now < S.breaths[0].end, a = op.tell(fake ? f.feint : f.move, f.side, f.tell, now);
+    op.toward(a.p, 5, dt); op.wear(a, 1 - Math.exp(-7 * dt));
+    // 先に離した側の手は、判定を待たずすぐに上げ、体もそちらへ寄せる
+    const { left, right } = S.up, first = left ?? right;
     me.toward({ ...P.fpDown, ...(left !== undefined && { hyL: 0.6 }), ...(right !== undefined && { hyR: 0.6 }) }, CFG.press.slam, dt);
-    const first = left ?? right;
-    if (first !== undefined) { if (now - first > CFG.judge.sync + 0.03) misfire(); return; }
-    if (now - CFG.judge.offset > S.breaths.at(-1).end + CFG.judge.goodLate) launch('late', null); // 相手が立つ
+    if (first !== undefined) {
+      mz.x += ((left !== undefined ? -0.3 : 0.3) - mz.x) * (1 - Math.exp(-6 * dt));
+      if (now - first > CFG.judge.sync + 0.02) sidestep(left !== undefined ? 'left' : 'right');
+      return;
+    }
+    if (now - CFG.judge.offset > S.breaths.at(-1).end + CFG.judge.goodLate) foeGoes(); // 相手が立つ
+    return;
+  }
+  if (S.mode === 'review') {
+    op.breath = 0.5 - 0.5 * Math.cos(S.t * 2.2);
+    const a = op.tell(S.foe.move, S.foe.side, 1.25, S.t); op.toward(a.p, 6, dt); op.wear(a, 1 - Math.exp(-8 * dt));
+    if (S.t > CFG.read.reviewTime) showResult();
     return;
   }
   if (S.mode === 'matta') {
@@ -210,38 +283,49 @@ function step(now, dt) {
     else if (S.t < 1.9) { const p = S.t < 1.05 ? 'stand' : 'bow'; me.toward(p, 9, dt); op.toward(p, 9, dt); mz.z += (M.start - mz.z) * Math.min(1, dt * 4); }
     if (!S.stop && S.t > 0.14) { S.stop = true; word(T.matta); }
     op.breath = me.breath = 0.2;
-    if (S.t > 2.1) { mz.z = M.start; toReady(`${T.gap} ${Math.abs(S.err).toFixed(2)} ${T.sec}（${T.early}）`.replace(/[（）]/g, c => lang === 'ja' || lang === 'zh-Hant' ? c : c === '（' ? ' (' : ')')); rearm(); }
+    if (S.t > 2.1) { mz.z = M.start; toReady(`${T.gap} ${Math.abs(S.err).toFixed(2)} ${T.sec}（${T.early}）`.replace(/[（）]/g, c => lang === 'ja' || lang === 'zh-Hant' ? c : c === '（' ? ' (' : ')')); if (S.foul) { S.win = false; S.err = null; showResult(); } else rearm(); }
     return;
   }
+  if (S.foul) { me.toward('stand', 6, dt); op.toward('stand', 6, dt); return; }
   // ぶつかり合いと、そのあと
-  const win = S.kind !== 'late';
   if (!S.hit) {
-    const u = Math.min(1, S.t / S.dur);
-    if (win) {
-      me.toward('charge', 24, dt); op.toward('charge', 15, dt);
-      mz.z = lerp(M.start, M.contact, u); oz.z = lerp(-M.start, -M.contact, u * u);
-    } else {
-      op.toward('charge', 20, dt); if (S.up.left !== undefined && S.up.right !== undefined) me.toward('halt', 9, dt);
-      mz.z = M.start; oz.z = lerp(-M.start, M.start - M.contact * 2, u);
-    }
+    const u = Math.min(1, S.t / S.dur), pose = { atari: 'charge', henka: 'dodge', uke: 'uke' };
+    if (S.me) me.toward(pose[S.me], S.me === 'uke' ? 12 : 24, dt);
+    op.toward(pose[S.op], S.op === 'atari' ? 19 : 11, dt); op.wear({ heel: 0.1, eye: 0, turn: 0 }, 0.2);
+    const uo = S.op === 'atari' && S.me === 'atari' ? u * u : S.op === 'henka' && S.waiting ? Math.min(1, u * 1.7) : u;
+    mz.lerpVectors(S.from[0], S.to[0], u); oz.lerpVectors(S.from[1], S.to[1], uo);
     if (u >= 1) impact();
     return;
   }
   const t = S.t;
-  if (win) {
-    if (t < 0.55) { me.toward('push', 13, dt); mz.z += (0.12 - mz.z) * (1 - Math.exp(-5 * dt)); }
+  if (S.fin === 'push') {
+    if (t < 0.55) { me.toward('push', 13, dt); mz.z += (oz.z > mz.z - 1.1 ? 0 : -0.45) * dt; }
     else me.toward(t > 2.3 && t < 3.2 ? 'bow' : 'stand', 5, dt);
     flight(dt);
-  } else {
-    const u = Math.min(1, t / M.pushedTime), e = u * (2 - u), base = lerp(M.start, 3.05, e);
-    mz.z = base; oz.z = base - M.contact * 2;
+  } else if (S.fin === 'pushed') {
+    if (!S.z0) S.z0 = mz.z;
+    const u = Math.min(1, t / M.pushedTime), e = u * (2 - u), base = lerp(S.z0, 3.05, e);
+    mz.z = base; oz.x += (mz.x - oz.x) * Math.min(1, dt * 9); oz.z += (base - M.contact * 2 - oz.z) * Math.min(1, dt * 16);
     if (u < 1) {
       const w = Math.sin(t * 17) * 0.13 * (1 - u * 0.5); // すり足
       me.toward({ ...P.pushed, fzL: 0.1 + w, fzR: -0.1 - w }, 14, dt); op.toward({ ...P.push, fzL: 0.05 - w, fzR: -0.25 + w }, 14, dt);
-      if (S.t % 0.12 < dt) st.burst(0, 0.1, base + 0.1, 5, 0.9, 0);
+      if (S.t % 0.12 < dt) st.burst(mz.x, 0.1, base + 0.1, 5, 0.9, 0);
     } else { settled(); const p = t > 1.9 && t < 2.9 ? 'bow' : 'stand'; me.toward(p, 6, dt); op.toward(p, 6, dt); }
+  } else { // 変わられた（変わった）側が、前へ落ちる
+    const down = S.fin === 'iFall' ? me : op, up = down === me ? op : me, dir = down === me ? -1 : 1, d = S.drop;
+    if (!d.down) {
+      down.toward('dive', 12, dt); down.body.rotation.x = Math.min(1.2, down.body.rotation.x + dt * 3.4); down.body.position.y = 0.12;
+      if (down.body.rotation.x >= 1.2) { d.down = true; snd.thud(); settled(); st.burst(0, 0.1, down.root.position.z + dir * 1.1, 90, 1.7, 0); S.shake = Math.max(S.shake, calm ? 0 : 0.05); }
+    } else {
+      d.t += dt; if (d.t > 0.45) { down.body.rotation.x *= Math.exp(-4.5 * dt); down.body.position.y *= Math.exp(-5 * dt); }
+      down.toward(d.t < 0.45 ? 'dive' : d.t < 1.5 ? 'stand' : d.t < 2.4 ? 'bow' : 'stand', 5.5, dt);
+    }
+    down.root.position.z += dir * d.v * dt; d.v *= Math.exp(-(d.down ? 7 : 1.6) * dt);
+    const want = Math.atan2(down.root.position.x - up.root.position.x, down.root.position.z - up.root.position.z); // よけた側は相手へ向き直る
+    let diff = want - up.root.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); up.root.rotation.y += diff * Math.min(1, dt * 5);
+    up.toward(t < 0.5 ? 'slap' : 'stand', t < 0.5 ? 14 : 5, dt);
   }
-  if (S.mode === 'clash' && t > (win ? 1.9 : 1.75)) showResult();
+  if (S.mode === 'clash' && t > (S.fin === 'push' ? 1.9 : 1.75)) finish();
 }
 
 function flight(dt) { // 飛ばされた相手。すぐ起き上がって礼をする
@@ -267,19 +351,27 @@ function camera(now, real) {
   let fov = me.fp ? (tall ? 62 : 54) : tall ? 47 : 40;
   const push = set ? Math.min(1, (now - (S.breaths[0]?.t0 ?? now) + 1) / 9) : 0;
   const M0 = CFG.move.start;
-  me.root.visible = S.mode !== 'title';
+  me.root.visible = S.mode !== 'title' && S.mode !== 'review';
+  const mx = me.root.position.x, lose = S.fin === 'pushed';
   // 仕切りの間は自分の目線。左右の拳が、左右の丸のすぐ上に見える
-  wantP.set(0, 1.12 - push * 0.06, M0 + 0.72 - push * 0.12);
-  wantL.set(0, 0.0 + push * 0.05, -0.75);
+  wantP.set(mx, 1.12 - push * 0.06, M0 + 0.72 - push * 0.12);
+  wantL.set(mx * 0.6, 0.0 + push * 0.05, -0.75);
   if (S.mode === 'title') { wantP.set(Math.sin(now * 0.25) * 0.25, 0.75, 1.75); wantL.set(0, tall ? 0.86 : 1.0, -1); }
   if (set) fov -= push * 5;
   // ぶつかった瞬間に横へ切り替え、両者の体と客席を見せる
   const oz = op.root.position.z;
-  if (after && S.kind !== 'late') { wantP.set(2.35, 1.2, 1.75); wantL.set(0, S.mode === 'result' ? (tall ? 1.35 : 1.2) : 0.9, Math.min(0.15, oz * 0.85 + 0.6)); }
-  if (after && S.kind === 'late') { wantP.set(2.7, 1.3, z + 0.9); wantL.set(0, S.mode === 'result' ? (tall ? 1.45 : 1.2) : 0.95, z - (tall ? 0.45 : 0.65)); }
+  if (after && !lose) { wantP.set(mx + 2.5, 1.2, 1.75); wantL.set(mx, S.mode === 'result' ? (tall ? 1.35 : 1.2) : 0.9, Math.min(-0.05, oz * 0.92 + 0.25)); }
+  if (after && lose) { wantP.set(2.7, 1.3, z + 0.9); wantL.set(0, S.mode === 'result' ? (tall ? 1.45 : 1.2) : 0.95, z - (tall ? 0.45 : 0.65)); }
   if (S.mode === 'matta') { wantP.set(2.3, 1.3, 1.9); wantL.set(0, 1.0, -0.15); }
+  if (after && (S.fin === 'iFall' || S.fin === 'foeFalls')) { const away = (S.fin === 'iFall' ? op : me).root.position.x > 0 ? -1 : 1; // よけた力士の反対側から見る
+    wantP.set(2.9 * away, 1.4, 1.5); wantL.set(0, S.mode === 'result' ? (tall ? 1.35 : 1.1) : 0.6, S.fin === 'iFall' ? -0.55 : 0.25); }
+  if (S.mode === 'review') { // 癖の出ているところへ寄る
+    const f = S.foe.move, h = -CFG.move.start;
+    if (f === 'henka') { wantP.set(0.1, 0.95, h + 1.55); wantL.set(0, tall ? 0.95 : 0.82, h + 0.1); }
+    else { wantP.set(2.1, 0.62, h + 1.35); wantL.set(0, tall ? 0.62 : 0.42, h - 0.12); }
+  }
   if (!S.cam) { S.cam = true; camPos.copy(wantP); camLook.copy(wantL); S.fov = fov; }
-  const a = 1 - Math.exp(-(after ? 4 : 5) * real * (after ? Math.max(0.35, S.slow) : 1));
+  const a = 1 - Math.exp(-(after ? 4 : S.mode === 'clash' || S.up.left || S.up.right ? 16 : 5) * real * (after ? Math.max(0.35, S.slow) : 1));
   camPos.lerp(wantP, a); camLook.lerp(wantL, a); S.fov = lerp(S.fov, fov, a);
   S.shake *= Math.exp(-CFG.impact.shakeDecay * real);
   const s = S.shake;
@@ -319,16 +411,20 @@ for (const ev of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) doc
 
 // ---------- ボタン ----------
 $('start').onclick = () => {
-  snd.unlock(); document.body.dataset.screen = 'play';
+  snd.unlock();
+  if (!store.get('read3')) { $('helpClose').textContent = T.start; S.first = true; $('help').hidden = false; $('help').scrollTop = 0; return; } // 初めての人には、先に遊び方を見せる
+  enter();
+};
+function enter() { document.body.dataset.screen = 'play';
   resetBodies(); toReady(T.hint);
   snd.ki(1); snd.ki(1, 0.62); // 拍子木は土俵に上がる時だけ。立ち合いの合図にはしない
-};
+}
 $('home').onclick = () => {
   $('result').hidden = true; document.body.dataset.screen = 'title';
   snd.hushVoices(); snd.crowd(0, 0.4); mood('calm'); resetBodies(); mode('title');
 };
 $('helpBtn').onclick = () => { $('help').hidden = false; $('help').scrollTop = 0; $('helpClose').focus({ preventScroll: true }); };
-$('helpClose').onclick = () => { $('help').hidden = true; $('helpBtn').focus(); };
+$('helpClose').onclick = () => { $('help').hidden = true; store.set('read3', 1); if (S.first) { S.first = false; snd.unlock(); $('helpClose').textContent = T.back; enter(); } else $('helpBtn').focus(); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('help').hidden) $('helpClose').click(); });
 function setMute(m) { snd.mute(m); $('mute').setAttribute('aria-pressed', m); }
 $('mute').onclick = () => { const m = snd.on; setMute(m); store.set('mute', m ? 1 : 0); };

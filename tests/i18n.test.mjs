@@ -1,3 +1,4 @@
+import { MOVE_KEYS, MOVE_TEXT } from '../js/i18n_moves.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { KEYS, LANGS, detect } from '../js/i18n.js';
@@ -13,4 +14,13 @@ test('題名は言語ごとに別', () => assert.equal(new Set(Object.values(LAN
 test('端末の言語から選ぶ', () => {
   assert.equal(detect(['zh-TW']), 'zh-Hant'); assert.equal(detect(['pt-BR']), 'pt');
   assert.equal(detect(['nl', 'fr-CA']), 'fr'); assert.equal(detect(['xx']), 'en');
+});
+
+test('読み合いの文言も20言語そろっている', () => {
+  assert.deepEqual(Object.keys(MOVE_TEXT), Object.keys(LANGS));
+  for (const [k, t] of Object.entries(MOVE_TEXT)) {
+    assert.equal(t.length, MOVE_KEYS.length, k); assert.ok(t.every(s => s.trim()), k); assert.equal(new Set(t.slice(0, 3)).size, 3, k);
+    for (const key of ['beats', 'answer']) assert.ok(t[MOVE_KEYS.indexOf(key)].includes('{m}'), k);
+    assert.ok(t.at(-1).includes('{n}'), k);
+  }
 });
