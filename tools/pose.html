@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>姿勢の確認</title><style>body{margin:0;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style><canvas id="c"></canvas>
+<script type="module">
+import { Rikishi, loadRikishi, POSES } from '../js/rikishi.js';
+import { makeStage } from '../js/stage.js';
+const st = makeStage(document.getElementById('c'), false), r = new Rikishi({ tone: 0xffffff, mawashi: 0x1f3f78, sagari: 0x4f7cc4 });
+await loadRikishi('../models/rikishi.bin', '../img/skin.webp'); r.dress(); st.scene.add(r.root);
+st.renderer.setPixelRatio(1); st.renderer.setSize(innerWidth, innerHeight, false); const cam = st.camera; cam.aspect = innerWidth / innerHeight; cam.fov = 40; cam.updateProjectionMatrix();
+window.show = (name, v, o = {}) => { const a0 = POSES[name] && name !== 'uke' ? { p: POSES[name], heel: name === 'set' ? 0.22 : 0, eye: 0, turn: 0 } : r.tell(name, 1, o.k ?? 1, 0.6);
+  r.p = { ...a0.p }; Object.assign(r, { heel: a0.heel, eye: a0.eye, turn: a0.turn, breath: 0 }); r.apply();
+  const a = v ? 1.45 : 0.25, y = v === 2 ? 1.0 : 0.75, d = v === 2 ? 1.2 : 2.9; cam.position.set(Math.sin(a) * d, y + 0.25, Math.cos(a) * d); cam.lookAt(0, y, 0);
+  if (v === 3) { cam.position.set(0, 1.08, 2.6); cam.lookAt(0, 0.03, 0.25); }
+  if (v === 4) { cam.position.set(0.1, 0.95, 1.55); cam.lookAt(0, 0.95, 0.1); }
+  if (v === 5) { cam.position.set(2.1, 0.62, 1.35); cam.lookAt(0, 0.62, -0.12); }
+  const f = v >= 3 ? (v === 3 ? 58 : 47) : 40; if (cam.fov !== f) { cam.fov = f; cam.updateProjectionMatrix(); } st.renderer.render(st.scene, cam); };
+</script>

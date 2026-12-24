@@ -15,7 +15,7 @@ export function makeStage(canvas, lite) {
   // 照明は土俵だけ
   const key = new THREE.SpotLight(0xffe6c8, 74, 14, 0.74, 0.55, 1.7);
   key.position.set(1.3, 5.6, 1.6); key.target.position.set(0, 0, -0.5);
-  key.castShadow = true; key.shadow.mapSize.set(lite ? 512 : 1024, lite ? 512 : 1024); key.shadow.bias = -0.0006; key.shadow.normalBias = lite ? 0.05 : 0.025; key.shadow.radius = 4;
+  key.castShadow = true; key.shadow.mapSize.set(lite ? 512 : 1024, lite ? 512 : 1024); key.shadow.bias = -0.0006; key.shadow.normalBias = lite ? 0.075 : 0.045; key.shadow.radius = 4;
   key.shadow.camera.near = 2; key.shadow.camera.far = 11;
   const rim = new THREE.DirectionalLight(0x8fb0ff, 0.9); rim.position.set(-3, 3.4, -5);
   const fill = new THREE.DirectionalLight(0xffc48a, 0.75); fill.position.set(1.5, 1.2, 4);

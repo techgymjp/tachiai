@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.min.js';
 import { CFG } from './config.js';
 import { makeBreaths, breathAt, judge, resolve, makeFoe, ANSWER } from './judge.js';
-import { Rikishi, POSES as P } from './rikishi.js';
+import { Rikishi, POSES as P, loadRikishi } from './rikishi.js';
 import { makeStage } from './stage.js';
 import { Sound } from './audio.js';
 import { LANGS, RTL, detect, texts } from './i18n.js';
@@ -36,8 +36,8 @@ $('lang').onchange = (e) => { setLang(e.target.value); store.set('lang', lang); 
 
 // ---------- 舞台 ----------
 const st = makeStage($('view'), touch);
-const me = new Rikishi({ skin: 0xdc9c6c, mawashi: 0xa32a1e, sagari: 0xd8573f, lite: touch });
-const op = new Rikishi({ skin: 0xe2a878, mawashi: 0x1f3f78, sagari: 0x4f7cc4, lite: touch });
+const me = new Rikishi({ tone: 0xf0dccb, mawashi: 0xa32a1e, sagari: 0xd8573f, lite: touch });
+const op = new Rikishi({ tone: 0xffffff, mawashi: 0x1f3f78, sagari: 0x4f7cc4, lite: touch });
 me.root.rotation.y = Math.PI;
 op.lift = CFG.breath.lift; me.lift = 0.03;
 st.scene.add(me.root, op.root);
@@ -368,7 +368,7 @@ function camera(now, real) {
   if (S.mode === 'review') { // 癖の出ているところへ寄る
     const f = S.foe.move, h = -CFG.move.start;
     if (f === 'henka') { wantP.set(0.1, 0.95, h + 1.55); wantL.set(0, tall ? 0.95 : 0.82, h + 0.1); }
-    else { wantP.set(2.1, 0.62, h + 1.35); wantL.set(0, tall ? 0.62 : 0.42, h - 0.12); }
+    else { wantP.set(tall ? 2.55 : 2.1, 0.66, h + 1.6); wantL.set(0, tall ? 0.66 : 0.42, h + 0.08); }
   }
   if (!S.cam) { S.cam = true; camPos.copy(wantP); camLook.copy(wantL); S.fov = fov; }
   const a = 1 - Math.exp(-(after ? 4 : S.mode === 'clash' || S.up.left || S.up.right ? 16 : 5) * real * (after ? Math.max(0.35, S.slow) : 1));
@@ -442,6 +442,7 @@ requestAnimationFrame(frame);
 await Promise.all([
   snd.prepare(p => { $('bar').style.transform = `scaleX(${p})`; }).catch(e => console.warn('音の準備に失敗', e)),
   st.loadCrowd('img/crowd.webp'),
+  loadRikishi('models/rikishi.bin', touch ? 'img/skin_s.webp' : 'img/skin.webp').then(() => { me.dress(); op.dress(); }),
   document.fonts.load('20px Boku', '待').catch(() => {}),
 ]);
 st.burst(0, -4, 0, 1, 0, 0); // 砂の描画も先に済ませ、衝撃の瞬間に引っかからないようにする

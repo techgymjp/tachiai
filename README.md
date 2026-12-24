@@ -38,3 +38,6 @@ npm test
 - 観客：MakeHuman の人体データ（CC0）から描き起こしたもの
 - 音：npm の game-sound-effects 0.2.5 に入っている録音（CC0）を重ねたもの。拍子木だけは計算で作成
 - Yuji Boku（SIL OFL 1.1）。題名と結果に使う文字だけを抜き出したもの。日本語の `title` `aun` `good` `beaten` `froze` `matta` に新しい文字を足す時は、作り直しが必要
+
+## 力士の形
+`models/rikishi.bin` と `img/skin.webp` は `tools/build_rikishi.py` で作る。もとは [MakeHuman](https://github.com/makehumancommunity/makehuman) の人体データ（CC0）で、特定の人物はもとにしていない。姿勢は手元サーバーの `tools/pose.html` で確認できる。
