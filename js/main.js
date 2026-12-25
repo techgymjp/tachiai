@@ -388,7 +388,8 @@ function camera(now, real) {
   if (after && lose) { wantP.set(2.7, 1.3, z + 0.9); wantL.set(0, over ? (tall ? 1.45 : 1.2) : 0.95, z - (tall ? 0.45 : 0.65)); }
   if (S.mode === 'matta') { wantP.set(2.3, 1.3, 1.9); wantL.set(0, 1.0, -0.15); }
   if (after && (S.fin === 'iFall' || S.fin === 'foeFalls')) { const away = (S.fin === 'iFall' ? op : me).root.position.x > 0 ? -1 : 1; // よけた力士の反対側から見る
-    wantP.set(2.9 * away, 1.4, 1.5); wantL.set(0, over ? (tall ? 1.35 : 1.1) : 0.6, S.fin === 'iFall' ? -0.55 : 0.25); }
+    wantP.set(3.1 * away, 1.4, 1.6); wantL.set(0, over ? (tall ? 1.35 : 1.1) : 0.6, -0.8);
+    if (S.fin === 'foeFalls') { wantP.set(2.2 * away, 1.55, tall ? 4.8 : 3.9); wantL.set(-0.1 * away, over ? (tall ? 1.3 : 1.05) : 0.7, tall ? 1.15 : 0.8); } } // 手前へ倒れてくる相手を、斜め前から見る
   if (S.mode === 'review') { // 癖の出ているところへ寄る
     const f = S.foe.move, h = -CFG.move.start;
     if (f === 'henka') { wantP.set(0.1, 0.95, h + 1.55); wantL.set(0, tall ? 0.95 : 0.82, h + 0.1); }

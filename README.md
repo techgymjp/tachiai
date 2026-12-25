@@ -31,7 +31,8 @@ npm test
 | `js/i18n.js`、`js/i18n_moves.js` | 20言語の文言 |
 | `js/app.js`、`js/ads.js`、`js/i18n_app.js`、`js/build-info.js` | アプリ版だけの機能、広告、文言、版の表示（Web 版では読み込まない） |
 | `android/`、`capacitor.config.json`、`scripts/build-web.js` | Android アプリのプロジェクトと、同梱するファイルを `www/` にまとめる道具 |
-| `assets/`、`docs/store/` | アイコンと起動画面の元の絵、ストアの画像と紹介文 |
+| `assets/` | アイコンと起動画面の元の絵、ストア用の背景 |
+| `docs/store/`、`tools/store/` | Google Play の掲載文・画像（20言語）と、その作り方 |
 
 組み立て作業は不要で、`main` に置いたものがそのまま公開される。
 
@@ -91,3 +92,13 @@ npm run android:open
 ## ライセンス
 
 著作権はテックジム株式会社にあり、許可のない複製、改変、再配布、アプリストアなどでの公開はできない。テックジムの受講生が学習のために複製、改変することは認める（公開、広告、販売は不可）。詳しくは `LICENSE`。同梱しているものは、それぞれのライセンスに従う。
+
+## Google Play の掲載情報を作り直す
+
+掲載文と画像の見出しは `docs/store/listings/src/<言語コード>.txt` に書く（1行目=アプリ名、2行目=簡単な説明、3行目=フィーチャーグラフィックのひとこと、4〜9行目=スクリーンショットの見出し、`---` の後=詳しい説明）。
+
+1. `npm run build` をして、`www/` を `http://localhost:8130` で配信する
+2. `NODE_PATH=$(npm root -g) node tools/store/shots.cjs <一時フォルダ> ja,en,…` で各言語の画面を撮る
+3. `NODE_PATH=$(npm root -g) node tools/store/compose.cjs <一時フォルダ>` で `docs/store/play/` と `listings.json` を作る
+
+登録と申請は `techgymjp/play-publisher` の Actions から行う。リリースノートは `docs/store/release-notes.json`。
