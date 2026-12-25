@@ -7,7 +7,7 @@ import { Sound } from './audio.js';
 import { LANGS, RTL, detect, texts } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
-const SHARE_URL = 'https://techgymjp.github.io/tachiai/';
+const SHARE_URL = 'https://techgym.jp/column/claude-code-game-tachiai/'; // ゲームを紹介する記事
 const store = {
   get(k) { try { return localStorage.getItem('tachiai.' + k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('tachiai.' + k, v); } catch { /* 保存できなくても遊べる */ } },
