@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CFG } from '../js/config.js';
-import { seeded, makeBreaths, breathAt, judge, resolve, makeFoe, MOVES, ANSWER } from '../js/judge.js';
+import { seeded, makeBreaths, breathAt, judge, resolve, makeFoe, feintBreaths, MOVES, ANSWER } from '../js/judge.js';
 
 const J = { ...CFG.judge, aun: 0.06, goodEarly: 0.16, goodLate: 0.18, lateMax: 0.6, offset: 0 };
 const list = [{ end: 10 }, { end: 14 }];
@@ -53,4 +53,27 @@ test('連勝すると癖が小さくなり、だましは決めた連勝数か�
 test('同じ種なら、同じ呼吸になる', () => {
   const m = (s) => makeBreaths(0, CFG.breath, seeded(s));
   assert.deepEqual(m(7), m(7)); assert.notDeepEqual(m(7), m(8));
+});
+
+test('連勝すると、正解の立ち方でもずれの許される幅が狭まる', () => {
+  let last = Infinity;
+  for (let s = 0; s < 15; s++) {
+    const f = makeFoe(s, CFG.read);
+    assert.ok(f.need <= last && f.need >= CFG.read.need.min && f.need > J.aun && f.needUke >= CFG.read.needUke.min); last = f.need;
+  }
+  assert.equal(makeFoe(0, CFG.read).need, CFG.judge.goodLate); // 連勝する前は、これまでと同じ
+  const { need } = makeFoe(9, CFG.read);
+  for (const foe of ['uke', 'atari']) {
+    assert.equal(resolve(ANSWER[foe], foe, need + 0.004, 0, need), true); // 画面の数字が同じなら勝ち
+    assert.equal(resolve(ANSWER[foe], foe, -need - 0.02, 0, need), false);
+  }
+});
+test('だます相手は必ずだまし、最後の息では必ず本物を見せる', () => {
+  const rate = (s) => { let n = 0; for (let i = 0; i < 4000; i++) n += !!makeFoe(s, CFG.read).feint; return n / 4000; };
+  assert.ok(rate(9) > rate(3) + 0.15);
+  for (let i = 0; i < 400; i++) for (const s of [3, 9]) {
+    const f = makeFoe(s, CFG.read); if (!f.feint) { assert.equal(feintBreaths(f, 3), 0); continue; }
+    const b = makeBreaths(0, CFG.breath, Math.random, 2), n = feintBreaths(f, b.length);
+    assert.ok(n >= 1 && n < b.length); if (s === 3) assert.equal(n, 1);
+  }
 });

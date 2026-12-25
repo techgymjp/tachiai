@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.min.js';
 import { CFG } from './config.js';
-import { seeded, makeBreaths, breathAt, judge, resolve, makeFoe, ANSWER } from './judge.js';
+import { seeded, makeBreaths, breathAt, judge, resolve, tooWide, feintBreaths, makeFoe, ANSWER } from './judge.js';
 import { Rikishi, POSES as P, loadRikishi } from './rikishi.js';
 import { makeStage } from './stage.js';
 import { Sound } from './audio.js';
@@ -102,8 +102,8 @@ function rearm() { if (held.left && held.right) trySet(); } // やり直しの�
 function trySet() {
   if (S.mode !== 'ready') return;
   snd.hushVoices(); snd.crowd(0, CFG.sound.hushTime); mood('hush');
-  mode('set'); S.up = {}; S.kind = null; S.err = null; S.me = null; S.side = 1;
-  S.breaths = makeBreaths(secs(), CFG.breath, seeded(S.seed + S.sets++));
+  mode('set'); S.up = {}; S.kind = null; S.note = ''; S.err = null; S.me = null; S.side = 1;
+  S.breaths = makeBreaths(secs(), CFG.breath, seeded(S.seed + S.sets++), S.foe.feint ? 2 : 1); // だます相手は、必ず2つ以上息をする
 }
 
 // 離した瞬間。時刻は画面の更新ではなく、指のイベントの時刻を使う
@@ -139,7 +139,9 @@ function go(move, j) {
   }
   // 息に遅れたら、立ち方によらず相手に当たられて負け
   if (j.kind === 'late') return begin(move, 'atari', false, 'late', CFG.move.oppChargeTime);
-  begin(move, S.foe.move, resolve(move, S.foe.move, j.err, S.foe.err), j.kind, move === 'atari' && S.foe.move === 'atari' ? CFG.move.chargeTime : 0.27);
+  const f = S.foe;
+  if (move === ANSWER[f.move] && tooWide(j.err, f.need)) S.note = T.tight.replace('{n}', f.need.toFixed(2)); // 読みは合っていたのに、ずれが大きい
+  begin(move, f.move, resolve(move, f.move, j.err, f.err, f.need), j.kind, move === 'atari' && S.foe.move === 'atari' ? CFG.move.chargeTime : 0.27);
 }
 // 相手が先に立つ。離すまで（または間に合わなくなるまで）待つ
 function foeGoes() {
@@ -148,7 +150,9 @@ function foeGoes() {
 }
 function receive(t, gap) {
   const foe = S.foe.move; S.waiting = false; S.me = 'uke'; S.err = t - (S.foeAt + CFG.read.ukeWait);
-  S.win = gap <= CFG.read.ukeSync && resolve('uke', foe, S.err, S.foe.err + 0.05);
+  const together = gap <= CFG.read.ukeSync, f = S.foe;
+  S.win = together && resolve('uke', foe, S.err, f.err + 0.05, f.needUke);
+  if (foe === 'henka' && !S.win) S.note = together ? T.tight.replace('{n}', f.needUke.toFixed(2)) : T.sync;
   S.kind = S.win ? 'good' : 'beaten'; S.fin = S.win ? 'push' : 'pushed';
   if (foe !== 'atari') { S.t = 0; S.dur = 0.3; S.from = [me.root.position.clone(), op.root.position.clone()]; aim(); }
   snd.kick();
@@ -205,7 +209,7 @@ function review() {
   $('tipAns').textContent = T.answer.replace('{m}', T[ANSWER[S.foe.move]]); $('tip').hidden = false;
 }
 function finish() { // 立ち方を読み違えた負けだけ、癖を見直す
-  const misread = !S.win && !S.foul && S.kind !== 'late' && S.me !== S.op;
+  const misread = !S.win && !S.foul && S.kind !== 'late' && !S.note && S.me !== S.op;
   if (misread) review(); else ended();
 }
 
@@ -225,6 +229,7 @@ function showResult() {
   $('rHow').textContent = S.foul ? T.foul : win ? (S.kind === 'aun' ? T.aun : S.fin === 'foeFalls' ? T.hataki : T.good) : S.kind === 'froze' && S.op !== 'atari' ? T.froze : S.fin === 'iFall' ? T.hatakare : T.beaten;
   $('rMoves').hidden = S.foul || S.kind === 'late' || !S.me;
   $('rMoves').textContent = `${T.you} ${T[S.me] ?? ''} × ${T.foe} ${T[S.op] ?? ''}`;
+  $('rNote').textContent = S.note ?? ''; $('rNote').hidden = !S.note || S.foul;
   $('rGap').hidden = n === null;
   if (n !== null) {
     $('rNum').textContent = `${n} ${T.sec}`;
@@ -279,8 +284,8 @@ function step(now, dt) {
     const b = breathAt(S.breaths, now - CFG.judge.offset, CFG.breath);
     op.breath = b.v; me.breath += (0.15 - me.breath) * 0.05;
     snd.breath(b);
-    // 癖。だます相手は、最初の息のあいだだけ別の癖を見せる
-    const f = S.foe, fake = f.feint && S.breaths.length > 1 && now < S.breaths[0].end, a = op.tell(fake ? f.feint : f.move, f.side, f.tell, now);
+    // 癖。だます相手は、しばらく別の癖を見せ、途中で本物に変わる
+    const f = S.foe, n = feintBreaths(f, S.breaths.length), fake = n > 0 && now < S.breaths[n - 1].end, a = op.tell(fake ? f.feint : f.move, f.side, f.tell, now);
     op.toward(a.p, 5, dt); op.wear(a, 1 - Math.exp(-7 * dt));
     // 先に離した側の手は、判定を待たずすぐに上げ、体もそちらへ寄せる
     const { left, right } = S.up, first = left ?? right;

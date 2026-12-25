@@ -1,7 +1,7 @@
 // ストア用の画面を撮る。npm run build のあと、www/ を http://localhost:8130 で配信しておく。
-// 使い方: NODE_PATH=$(npm root -g) node tools/store/shots.cjs <出力先> ja,en,...
+// 使い方: NODE_PATH=$(npm root -g) node tools/store/shots.cjs <出力先> ja,en,... [6]（6 を付けると遊び方の画面だけ）
 const { chromium } = require('playwright'), fs = require('fs');
-const [out, langs] = process.argv.slice(2);
+const [out, langs, helpOnly] = process.argv.slice(2);
 const mock = () => { // 広告を出さないニセの Capacitor。画面はアプリ版と同じになる
   const ok = async () => ({});
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { App: { addListener() {}, exitApp() {} }, Share: { share: ok }, AdMob: new Proxy({}, { get: (_, k) => k === 'then' ? undefined : k === 'initialize' ? async () => { throw 1; } : ok }) } };
@@ -17,7 +17,7 @@ const mock = () => { // 広告を出さないニセの Capacitor。画面はア�
     await p.goto('http://localhost:8130/'); await p.waitForFunction(() => window.T);
     const shot = n => p.screenshot({ path: `${out}/${L}/${n}.png` }), wait = t => p.waitForTimeout(t);
     const M = m => p.waitForFunction(m => document.body.dataset.mode === m, m, { timeout: 40000 });
-    await p.tap('#helpBtn'); await p.evaluate(() => { document.querySelector('#help').scrollTop = 0; help.scrollTop += document.querySelector('.moves').getBoundingClientRect().top - 72; }); await wait(200); await shot('6'); await p.tap('#helpClose');
+    await p.tap('#helpBtn'); await p.evaluate(() => { document.querySelector('#help').scrollTop = 0; help.scrollTop += document.querySelector('.moves').getBoundingClientRect().top - 72; }); await wait(200); await shot('6'); if (helpOnly) { console.log(L, 'ok'); await c.close(); continue; } await p.tap('#helpClose');
     await p.tap('#start'); await M('ready');
     await p.evaluate(() => { window.F = (s, t, i) => document.querySelector(`[data-side=${s}]`).dispatchEvent(new PointerEvent(t, { pointerId: i, bubbles: true })); Object.assign(T.CFG.breath, { count: [1, 1], longHold: 0, settle: 0.2 }); T.CFG.impact.aunSlowTime = 5; });
     // 息の終わりを今に合わせて離す

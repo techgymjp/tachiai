@@ -8,8 +8,8 @@ export function seeded(a) {
 }
 
 // 相手の呼吸をまとめて決める。end が「吐ききった瞬間」。
-export function makeBreaths(start, cfg, rnd = Math.random) {
-  const n = Math.floor(pick([cfg.count[0], cfg.count[1] + 1 - 1e-9], rnd));
+export function makeBreaths(start, cfg, rnd = Math.random, min = 1) {
+  const n = Math.floor(pick([Math.max(min, cfg.count[0]), cfg.count[1] + 1 - 1e-9], rnd));
   const list = [];
   let t = start + cfg.settle;
   for (let i = 0; i < n; i++) {
@@ -63,18 +63,25 @@ export const MOVES = ['atari', 'henka', 'uke'];                       // 当た�
 export const BEATS = { atari: 'uke', uke: 'henka', henka: 'atari' };  // それぞれが勝つ相手
 export const ANSWER = { uke: 'atari', henka: 'uke', atari: 'henka' }; // 相手の立ち方への正解
 
-// 勝敗。同じ立ち方なら、呼吸のずれが小さいほうが勝つ
-export function resolve(me, foe, err, foeErr) {
-  if (BEATS[me] === foe) return true;
+// 勝敗。正解の立ち方なら、ずれが need 以内で勝ち。同じ立ち方なら、呼吸のずれが小さいほうが勝つ
+export function resolve(me, foe, err, foeErr, need = Infinity) {
+  if (BEATS[me] === foe) return !tooWide(err, need);
   if (BEATS[foe] === me) return false;
   return Math.abs(err) <= foeErr;
 }
+// 画面に出す小数2けたの数字と、勝ち負けが食い違わないように丸めて比べる
+export const tooWide = (err, need) => Math.round(Math.abs(err) * 100) > Math.round(need * 100);
+const narrow = (n, streak) => Math.max(n.min, n.max - Math.max(0, streak - n.from) * n.step);
+
+// だます相手が、別の癖を見せる息の数。最後の息では必ず本物を見せる
+export const feintBreaths = (foe, count) => !foe.feint ? 0 : foe.long === null ? Math.min(1, count - 1) : 1 + Math.floor(foe.long * (count - 1));
 
 // 次の相手。streak は今の連勝数
 export function makeFoe(streak, cfg, rnd = Math.random) {
   const move = MOVES[Math.floor(rnd() * 3)];
   let show = null;
-  if (streak >= cfg.feintFrom && rnd() < cfg.feintRate) show = MOVES[(MOVES.indexOf(move) + 1 + Math.floor(rnd() * 2)) % 3];
+  if (streak >= cfg.feintFrom && rnd() < Math.min(cfg.feintMax, cfg.feintRate + (streak - cfg.feintFrom) * cfg.feintStep)) show = MOVES[(MOVES.indexOf(move) + 1 + Math.floor(rnd() * 2)) % 3];
   const err = Math.max(0.03, cfg.foeErr[0] + (cfg.foeErr[1] - cfg.foeErr[0]) * rnd() - streak * cfg.foeErrStep);
-  return { move, feint: show, side: rnd() < 0.5 ? -1 : 1, tell: Math.max(cfg.tellMin, cfg.tell - streak * cfg.tellStep), err };
+  const long = streak >= cfg.feintLong ? rnd() : null;
+  return { move, feint: show, long, need: narrow(cfg.need, streak), needUke: narrow(cfg.needUke, streak), side: rnd() < 0.5 ? -1 : 1, tell: Math.max(cfg.tellMin, cfg.tell - streak * cfg.tellStep), err };
 }
