@@ -21,7 +21,7 @@ test('読み合いの文言も20言語そろっている', () => {
   for (const [k, t] of Object.entries(MOVE_TEXT)) {
     assert.equal(t.length, MOVE_KEYS.length, k); assert.ok(t.every(s => s.trim()), k); assert.equal(new Set(t.slice(0, 3)).size, 3, k);
     for (const key of ['beats', 'answer']) assert.ok(t[MOVE_KEYS.indexOf(key)].includes('{m}'), k);
-    assert.ok(t.at(-1).includes('{n}') && t[MOVE_KEYS.indexOf('tight')].includes('{n}'), k);
+    assert.ok(t.at(-1).includes('{n}') && t[MOVE_KEYS.indexOf('getApp')].includes('Google Play') && t[MOVE_KEYS.indexOf('tight')].includes('{n}'), k);
   }
 });
 

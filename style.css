@@ -15,6 +15,7 @@ button:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:
 h1{font:700 clamp(40px,12.5vw,76px)/1.15 var(--big);text-shadow:0 3px 24px #000;max-width:11em;text-wrap:balance}
 h1:lang(ja){font-weight:400;font-size:clamp(44px,14.5vw,88px)}
 #title .menu{margin-top:auto}
+#play{text-wrap:balance;justify-self:center;align-self:center;padding:10px 8px;color:inherit;font-size:15px;line-height:1.4;text-underline-offset:4px;text-shadow:0 1px 8px #000}
 body[data-wait] #start{background:#4a211a;border-color:#4a211a;cursor:default}
 #startText{position:relative;z-index:1}#bar{position:absolute;inset:0;background:var(--red);transform-origin:0 0;transform:scaleX(0);opacity:0}body[data-wait] #bar{opacity:1}
 .lang{margin-top:18px;display:flex;align-items:center;gap:8px;min-height:44px}

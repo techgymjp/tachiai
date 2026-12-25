@@ -19,5 +19,6 @@ function strip(file, marker) {
 }
 strip('js/main.js', '@web-only');      // 調整と確認用の window.tachiai
 strip('index.html', 'property="og:');  // SNS に貼った時の見え方
+strip('index.html', 'id="play"');      // Google Play へのリンク（アプリの中では出さない）
 strip('index.html', 'class="pc"');     // パソコンの操作方法
 console.log(`www/ を作りました（広告: ${mode}、版: ${label}）`);
