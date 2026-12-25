@@ -71,7 +71,7 @@ npm test
 | リワード | 連勝が止まった時に「広告を見て、やり直す」。同じ相手・同じ呼吸の一番をやり直せる（1つの連勝につき5回まで、8秒で自動的に結果へ）。回数は結果とシェア文に出る |
 
 - 動作確認用 APK は、いつも Google のテスト広告。Google Play 用の .aab だけ `ADMOB_MODE=production` で本番の広告になる
-- 本番の広告ユニット ID は `js/ads.js` の `production`（空の種類は出ない）、アプリ ID は `android/app/src/main/res/values/strings.xml` の `admob_app_id`。リワードのユニット ID は、まだ入れていない
+- 本番の広告ユニット ID は `js/ads.js` の `production`（空の種類は出ない）、アプリ ID は `android/app/src/main/res/values/strings.xml` の `admob_app_id`
 
 ### ビルド
 
