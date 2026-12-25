@@ -7,7 +7,7 @@ import { Sound } from './audio.js';
 import { LANGS, RTL, detect, texts } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
-const SHARE_URL = 'https://techgym.jp/column/claude-code-game-tachiai/'; // ゲームを紹介する記事
+const SHARE_URL = 'https://techgymjp.github.io/tachiai/'; // Web 版のゲーム
 const store = {
   get(k) { try { return localStorage.getItem('tachiai.' + k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('tachiai.' + k, v); } catch { /* 保存できなくても遊べる */ } },
@@ -463,7 +463,7 @@ function setMute(m) { snd.mute(m); $('mute').setAttribute('aria-pressed', m); }
 $('mute').onclick = () => { const m = snd.on; setMute(m); store.set('mute', m ? 1 : 0); };
 setMute(store.get('mute') === '1');
 $('share').onclick = async () => {
-  const data = { title: T.title, text: `${T.title}｜${S.share}`, url: SHARE_URL };
+  const data = { title: T.title, text: `${T.title}｜${S.share} #techgym`, url: SHARE_URL };
   if (app) return app.share({ ...data, dialogTitle: T.share });
   if (navigator.share) { try { await navigator.share(data); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(`${data.text}\n${SHARE_URL}`); $('share').textContent = T.copied; setTimeout(() => { $('share').textContent = T.share; }, 1600); }
